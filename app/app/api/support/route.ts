@@ -41,9 +41,11 @@ const schema = z.object({
 /** Kirim tiket. Nama, email, dan kendala wajib (8.2). Bisa tanpa login (dari halaman sign-in); dibatasi per IP dan per email. */
 export async function POST(req: Request) {
   try {
-    const p = schema.safeParse(await req.json().catch(() => ({})));
-    if (!p.success) throw new HttpError(400, p.error.issues[0]?.message ?? "Check the form");
     const user = await getSignedInUser();
+    const raw = await req.json().catch(() => ({}));
+    // Pengguna yang sudah masuk: nama dan email diambil dari akunnya, formulirnya tidak menanyakan lagi.
+    const p = schema.safeParse(user ? { ...raw, name: user.name && user.name.length > 1 ? user.name : "Peserta", email: user.email } : raw);
+    if (!p.success) throw new HttpError(400, p.error.issues[0]?.message ?? "Check the form");
     await limit("supportIp", clientIp(req));
     await limit("supportEmail", (user?.email ?? p.data.email).toLowerCase());
     const t = await createTicket({

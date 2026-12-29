@@ -109,20 +109,20 @@ export function ScreenGate({ attemptId, onCredit }: { attemptId: string; onCredi
 
   if (st === "shared" || st === "unsupported") return null;
   const msg: Record<string, [string, string]> = {
-    idle: ["Share your screen to start", "This test uses live screen view. Choose “Entire screen” in the next window. Your screen is watched live by the proctor during the test only; nothing is recorded or stored."],
-    asking: ["Waiting for your choice…", "Choose “Entire screen”, then press Share."],
-    wrong: ["Please share your entire screen", "You chose a window or a tab. Press the button again and choose “Entire screen”."],
-    denied: ["Screen sharing is required", "Sharing was cancelled or blocked. Press the button, choose “Entire screen” and press Share. If this window keeps coming back: on a Mac, open System Settings → Privacy & Security → Screen Recording, turn on your browser, then quit and reopen it. On an office laptop, screen sharing may be blocked by IT policy; use another device or browser (Chrome/Edge). The timer keeps running."],
-    stopped: ["Screen sharing stopped", "The questions are hidden until you share your entire screen again. The timer keeps running."],
+    idle: ["Bagikan layar Anda untuk mulai", "Pilih “Seluruh layar” di jendela berikutnya. Layar Anda hanya dilihat pengawas selama tes dan tidak direkam."],
+    asking: ["Menunggu pilihan Anda", "Pilih “Seluruh layar”, lalu tekan Bagikan."],
+    wrong: ["Bagikan seluruh layar", "Yang Anda pilih tadi jendela atau tab. Tekan tombolnya lagi, lalu pilih “Seluruh layar”."],
+    denied: ["Layar belum dibagikan", "Tekan tombolnya lagi, pilih “Seluruh layar”, lalu Bagikan. Di Mac, buka System Settings, Privacy & Security, Screen Recording, nyalakan browser Anda, lalu buka ulang browsernya. Laptop kantor bisa memblokir fitur ini, jadi pakai laptop lain. Waktu tes tetap berjalan."],
+    stopped: ["Layar berhenti dibagikan", "Soal ditutup sampai Anda membagikan seluruh layar lagi. Waktu tes tetap berjalan."],
   };
   const [title, body] = msg[st] ?? msg.idle;
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-navy p-4" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="w-full max-w-md rounded-2xl bg-white p-6 text-center">
-        <h2 className="font-display text-xl font-extrabold text-navy">{title}</h2>
-        {st === "denied" && why && <p className="mt-2 text-xs text-ink-soft">Error code: {why}</p>}
-        <p className="mt-2 text-sm text-ink-soft">{body}</p>
-        <button className="btn-solid mt-5 w-full" disabled={st === "asking"} onClick={share}>{st === "stopped" || st === "denied" || st === "wrong" ? "Share entire screen again" : "Share entire screen"}</button>
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-ei-navy p-4" lang="id" role="dialog" aria-modal="true" aria-label={title}>
+      <div className="w-full max-w-md rounded-3xl bg-white p-7 text-center text-ei-navy">
+        <h2 className="ei-h2">{title}</h2>
+        {st === "denied" && why && <p className="mt-2 text-sm text-ei-muted">Kode: {why}</p>}
+        <p className="mt-2 text-base text-ei-muted">{body}</p>
+        <button className="ei-btn-blue mt-5 w-full" disabled={st === "asking"} onClick={share}>{st === "stopped" || st === "denied" || st === "wrong" ? "Bagikan layar lagi" : "Bagikan layar"}</button>
       </div>
     </div>
   );

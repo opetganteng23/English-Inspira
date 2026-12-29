@@ -4,6 +4,7 @@ import { z } from "zod";
 // Bagian murni mesin analisis (MTS §13.4-13.5): bentuk keluaran, validasi terhadap input, dan narasi template.
 // Tanpa DB/jaringan agar mudah diuji. Pemanggilan Claude dan penyimpanan ada di lib/analysis.ts.
 
+const idPart = z.object({ text: z.string().max(500), tips: z.array(z.string().max(160)).max(3) });
 export const analysisResultSchema = z.object({
   summary: z.string().min(1).max(600),
   strengths: z.array(z.object({ topic: z.string(), evidence: z.string().max(300) })).max(6),
@@ -12,6 +13,8 @@ export const analysisResultSchema = z.object({
   recommendations: z.array(z.object({ topic: z.string(), priority: z.enum(["high", "medium"]) })).max(8),
   narrative: z.string().min(1).max(1500),
   suggestions: z.array(z.string().max(300)).min(1).max(6),
+  // Versi berbahasa Indonesia untuk halaman Hasil tes peserta, satu per bagian (staf tetap membaca teks Inggris di atas).
+  indonesian: z.object({ listening: idPart, structure: idPart, reading: idPart }).partial().optional(),
 });
 export type AnalysisResult = z.infer<typeof analysisResultSchema>;
 
@@ -53,7 +56,7 @@ export function allowedNumbers(i: EngineInput) {
   const add = (n: number | null | undefined) => { if (typeof n === "number" && Number.isFinite(n)) { set.add(norm(n)); set.add(Math.round(n)); } };
   add(i.scoreEst);
   i.sections.forEach((s) => { add(s.raw); add(s.total); add(s.scaled); if (s.total) add((s.raw / s.total) * 100); });
-  i.topics.forEach((t) => { add(t.score); add(t.items); add(t.thisAttempt); });
+  i.topics.forEach((t) => { add(t.score); add(t.items); add(t.thisAttempt); if (t.thisAttempt != null) { const c = Math.round((t.thisAttempt / 100) * t.items); add(c); add(t.items - c); } });
   if (i.gapToNextLevel) { add(i.gapToNextLevel.points); add(i.gapToNextLevel.target); }
   add(i.behaviour.answered); add(i.behaviour.unanswered); add(i.behaviour.answerChanges); add(i.behaviour.avgSecPerAnswer);
   add(i.thresholds.weak); add(i.thresholds.priority); add(i.thresholds.minItems);
@@ -80,7 +83,7 @@ export function checkResult(r: AnalysisResult, i: EngineInput): string | null {
   if (r.gapToNextLevel && i.gapToNextLevel && (r.gapToNextLevel.points !== i.gapToNextLevel.points || r.gapToNextLevel.target !== i.gapToNextLevel.target)) return "The gap to the next level does not match the data";
   if (r.gapToNextLevel && !i.gapToNextLevel) return "The gap to the next level is not in the data";
   const allowed = allowedNumbers(i);
-  const texts = [r.summary, r.narrative, ...r.strengths.map((x) => x.evidence), ...r.weaknesses.map((x) => x.evidence + " " + x.likelyCause)];
+  const texts = [r.summary, r.narrative, ...r.strengths.map((x) => x.evidence), ...r.weaknesses.map((x) => x.evidence + " " + x.likelyCause), ...Object.values(r.indonesian ?? {}).flatMap((x) => (x ? [x.text, ...x.tips] : []))];
   for (const t of texts) for (const n of numbersIn(t)) if (!allowed.has(norm(n)) && !allowed.has(Math.round(n))) return `The number ${n} is not in the data`;
   return null;
 }
@@ -120,6 +123,6 @@ export function toLegacy(r: AnalysisResult, engine: "claude" | "template") {
   return {
     summary: r.summary, narrative: r.narrative, strengths: r.strengths, gapToNextLevel: r.gapToNextLevel ?? null,
     weaknesses: r.weaknesses.map((w) => ({ title: w.topic, detail: `${w.evidence} ${w.likelyCause}`.trim() })),
-    nextSteps: r.suggestions, mock: engine === "template", engine,
+    nextSteps: r.suggestions, ...(r.indonesian && engine === "claude" ? { indonesian: r.indonesian } : {}), mock: engine === "template", engine,
   };
 }

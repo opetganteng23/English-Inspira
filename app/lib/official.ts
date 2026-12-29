@@ -19,12 +19,13 @@ export const LABEL_RESMI: Record<OfficialStatus, string> = { locked: "Terkunci",
 /** Perpindahan yang diperbolehkan. Di luar daftar ini ditolak server. */
 export const ALLOWED: Record<OfficialStatus, OfficialStatus[]> = { locked: ["ready"], ready: ["asked"], asked: ["booked", "ready"], booked: ["day", "missed", "booked"], day: ["sent", "missed", "booked"], missed: ["asked"], sent: ["result"], result: ["ready"] };
 
-type Req = Pick<OfficialDoc, "status" | "opensAt" | "closesAt">;
+type Req = Pick<OfficialDoc, "status" | "opensAt" | "closesAt"> & { attemptId?: unknown };
 export function deriveOfficial(req: Req | null, x: { lastSim: number | null; target: number | null; needsTarget: boolean; simDone: boolean }, now = new Date()): OfficialStatus {
   if (req && req.status !== "cancelled") {
     if (req.status === "asked") return "asked";
     if (req.status === "sent") return "sent";
     if (req.status === "result") return "result";
+    if (req.attemptId) return "day"; // sudah mulai mengerjakan: tidak pernah menjadi "terlewat"
     if (req.closesAt && now > req.closesAt) return "missed";
     if (req.opensAt && (now >= req.opensAt || hariKe(req.opensAt) === hariKe(now))) return "day";
     return "booked";
@@ -94,12 +95,26 @@ export async function askChange(userId: Types.ObjectId, b: { when: "weekday" | "
   await notifyAdmins("official_change", { title: `Schedule change requested: ${cur.fullName}`, body: b.reason || `Preferred time: ${b.when}`, href: "/admin/official-requests" });
 }
 
+/**
+ * Tes akhir (kind "final") hanya dibuka oleh jadwal tes resmi milik peserta itu, atau oleh jadwal kursi yang dibuat admin.
+ * Dipakai daftar tes dan diperiksa ulang saat tes dimulai.
+ */
+export async function officialGate(user: { _id: Types.ObjectId; role: string; qaTester?: boolean | null }, test: { _id: unknown; scheduled?: boolean | null }) {
+  if (user.role !== "participant" || user.qaTester || test.scheduled) return { ok: true as const, req: null };
+  const r = await currentRequest(user._id);
+  if (!r || r.status !== "booked" || String(r.testId) !== String(test._id)) return { ok: false as const, reason: "Tes resmi terbuka setelah penyelenggara menerbitkan jadwal Anda.", req: null };
+  const now = new Date();
+  if (r.opensAt && now < r.opensAt) return { ok: false as const, reason: `Tes resmi Anda dibuka ${tglHari(r.opensAt)}, ${jamId(r.opensAt)}.`, req: r };
+  if (r.closesAt && now > r.closesAt && !r.attemptId) return { ok: false as const, reason: "Jadwal tes resmi Anda sudah lewat. Minta jadwal baru di halaman Tes resmi.", req: r };
+  return { ok: true as const, req: r };
+}
+
 // ---------- Penyelenggara ----------
 export async function bookOfficial(id: string, admin: Types.ObjectId, b: { opensAt: Date; closesAt: Date; place?: string; testId?: string | null }) {
   await connectDB();
   const r = await OfficialRequest.findById(id);
   if (!r) throw new HttpError(404, "Request not found");
-  if (r.status !== "asked" && r.status !== "booked") throw new HttpError(409, "Only open requests can be scheduled");
+  if ((r.status !== "asked" && r.status !== "booked") || r.attemptId) throw new HttpError(409, "Only open requests can be scheduled");
   if (b.closesAt <= b.opensAt) throw new HttpError(400, "The closing time must be after the opening time");
   if (!b.testId && !b.place?.trim()) throw new HttpError(400, "Choose a test in the app, or fill in the venue");
   if (b.testId && !(await Test.exists({ _id: b.testId, kind: "final", active: true }))) throw new HttpError(400, "Choose an active test of kind Final");

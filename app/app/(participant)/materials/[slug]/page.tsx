@@ -30,7 +30,7 @@ export default function MateriViewer({ params }: { params: { slug: string } }) {
   if (!data) return null;
 
   return (
-    <SecureZone active={!!data.secure} allowBackHint="Going back is turned off in this course.">
+    <SecureZone active={!!data.secure} allowBackHint="Kembali lewat tombol browser dimatikan di materi ini.">
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-4">
       <Link href="/materials" className="text-sm font-semibold text-brand">All materials</Link>
       <div><h1 className="page-title">{data.title}</h1>{data.summary && <p className="mt-1 text-ink-soft">{data.summary}</p>}{data.progress?.completed && <p className="mt-1 text-sm text-success">Last score {data.progress.score} · {data.progress.attempts}× attempted</p>}</div>

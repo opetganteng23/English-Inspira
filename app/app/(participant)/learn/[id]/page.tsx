@@ -34,7 +34,7 @@ export default function UnitPage({ params }: { params: { id: string } }) {
   const allMaterials = data.materials.every((m) => m.done);
 
   return (
-    <SecureZone active={!!data.secure} allowBackHint="Going back is turned off in this course.">
+    <SecureZone active={!!data.secure} allowBackHint="Kembali lewat tombol browser dimatikan di materi ini.">
     <div className="page-cols">
       <Link href="/learn" className="text-sm font-semibold text-brand">{data.courseTitle}</Link>
       <div><h1 className="page-title">{data.title}</h1>{data.description && <p className="mt-1 text-ink-soft">{data.description}</p>}{data.status === "completed" && <p className="mt-2 inline-block rounded-lg bg-success-tint px-3 py-1.5 text-sm font-semibold text-success">Unit completed</p>}</div>

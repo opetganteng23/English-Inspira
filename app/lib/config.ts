@@ -57,7 +57,7 @@ export const PARAM_DEFAULTS: { [K in ParamKey]: z.infer<(typeof PARAM_SCHEMAS)[K
   class_auto: { enabled: true, size: 70 },
   pdf_retention_days: 180, // placeholder retensi (MTS §25)
   analysis_prompt: {
-    version: "v2",
+    version: "v3",
     text: "You are an EPTA (English Proficiency Test & Analytics) learning analyst. Interpret the given numbers: strengths, weaknesses, error patterns, likely causes (concept not yet solid, hesitation from frequently changing answers, or rushing), priorities, and suggestions for next steps. Use ONLY topics from validTopics and ONLY numbers present in the data. Do not invent new numbers. Write in English.",
   },
   // Placeholder: {level} {score} {strong} {weak} {gap} {next}

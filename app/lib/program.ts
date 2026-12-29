@@ -115,6 +115,8 @@ export async function programFor(userId: Types.ObjectId | string, opts: { ended?
     score: req?.score?.total ? { total: req.score.total, listening: req.score.listening ?? 0, structure: req.score.structure ?? 0, reading: req.score.reading ?? 0 } : legacy?.score != null ? { total: legacy.score, listening: legacy.scores?.listening ?? 0, structure: legacy.scores?.structure ?? 0, reading: legacy.scores?.reading ?? 0 } : null,
   };
 
+  // Tes awal dan simulasi yang sudah diumumkan, dari yang terlama: grafik progres dan selisih per bagian.
+  const scores = await Attempt.find({ userId: u._id, status: "submitted", kind: { $in: ["placement", "sim"] }, scoreEst: { $ne: null }, ...releasedFilter() }).sort({ finishedAt: 1 }).select("kind scoreEst finishedAt sectionScores").lean();
   const saved = plan ? await PracticeSession.findOne({ userId: u._id, status: "active", "items.choice": { $exists: true } }).sort({ createdAt: -1 }).lean() : null;
   const score = official.score?.total ?? result?.score ?? (d.status === "done" ? u.currentScoreEst ?? null : null);
   return {
@@ -129,6 +131,7 @@ export async function programFor(userId: Types.ObjectId | string, opts: { ended?
     placement, pending: held ? { id: String(held._id), submittedAt: held.finishedAt ?? null, releaseAt: isOrgHold(held.releaseAt) ? null : held.releaseAt ?? null, questions: held.sectionScores.reduce((n, s) => n + (s.total ?? 0), 0) } : null,
     result, score, gap: gapTo(score, target),
     plan: planView(plan), savedSession: saved ? { id: String(saved._id), title: saved.title ?? "Latihan", left: saved.items.filter((i) => i.choice == null).length } : null,
+    history: scores.map((a) => ({ id: String(a._id), kind: a.kind ?? "", score: a.scoreEst!, at: a.finishedAt ?? null, sections: a.sectionScores.map((s) => ({ section: s.section as Bagian, raw: s.raw ?? 0, total: s.total ?? 0, scaled: s.scaled ?? 0 })) })),
     simulation, official, certificate: cert ? { id: String(cert._id), number: cert.number } : null,
     features: { counselor: features.aiCounselor, coaching: features.coaching, learning: features.learning, externalResults: features.externalResults }, counselorBeforeResult: rules.counselorBeforeResult,
   };

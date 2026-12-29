@@ -233,6 +233,17 @@ export async function changePlan(userId: Types.ObjectId, c: PlanChange) {
   return planView(await PracticePlan.findById(cur._id).lean());
 }
 
+/** Simpan usulan AI Counselor. Rencana yang berjalan tidak berubah sebelum peserta menyetujuinya. Topik di luar hasil tes diabaikan. */
+export async function proposePlan(userId: Types.ObjectId, p: { reason: string; minutesPerDay: 15 | 30 | 45; focus?: string[] }) {
+  const cur = await ensurePlan(userId);
+  if (!cur) return null;
+  const [short, long] = MENIT[p.minutesPerDay];
+  const rows = topicRows(await latestScored(userId)), focus = (p.focus ?? []).map((f) => rows.find((r) => r.topic === f || r.name === f)).filter((r): r is TopicRow => !!r);
+  const base = focus.length ? buildSessions([...focus, ...rows.filter((r) => !focus.includes(r))], p.minutesPerDay) : (cur.sessions as PlanSession[]).map((s) => ({ day: s.day, section: s.section, topic: s.topic, minutes: s.day === 5 ? long : short }));
+  await PracticePlan.updateOne({ _id: cur._id }, { $set: { proposal: { minutesPerDay: p.minutesPerDay, sessions: mergeSessions(cur.sessions as PlanSession[], base), reason: p.reason, at: new Date() } } });
+  return planView(await PracticePlan.findById(cur._id).lean());
+}
+
 export const planView = (p: PracticePlanDoc | null) => p && ({
   id: String(p._id), minutesPerDay: p.minutesPerDay ?? 15, remindMonday: p.remindMonday !== false, done: doneCount(p), total: p.sessions.length,
   sessions: p.sessions.map((s) => ({ day: s.day, section: s.section as Bagian, topic: s.topic, name: topicName(s.topic), minutes: s.minutes ?? 5, done: !!s.doneAt })),

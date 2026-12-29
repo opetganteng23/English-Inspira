@@ -3,7 +3,7 @@ import { z } from "zod";
 import { connectDB } from "@/lib/db";
 import { requireRole, handleError, HttpError } from "@/lib/rbac";
 import { getParam } from "@/lib/config";
-import { loadAttempt, sectionDeadline, isVersionError } from "@/lib/attempts";
+import { loadAttempt, sectionDeadline, isVersionError, onBreak } from "@/lib/attempts";
 import { Question, QuestionGroup } from "@/models/Question";
 import { orderQuestions, optionPermutation } from "@/lib/shuffle";
 import { touchConn, creditGap } from "@/lib/conn";
@@ -17,8 +17,17 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
   try {
     const user = await requireRole([...ROLES]);
     const { attempt, test } = await loadAttempt(params.id, user);
-    if (attempt.status === "submitted") return NextResponse.json({ status: "submitted" });
+    if (attempt.status === "submitted") return NextResponse.json({ status: "submitted", kind: attempt.kind, held: !!attempt.releaseAt && attempt.releaseAt > new Date() });
     if (String(attempt.userId) === String(user._id)) await touchConn(attempt, { load: new URL(req.url).searchParams.has("open") }); // open=1: halaman tes baru dibuka/dimuat ulang
+
+    // Layar jeda: soal bagian berikutnya belum dikirim supaya tidak bisa dibaca sebelum waktunya berjalan.
+    if (onBreak(attempt) && attempt.sectionIdx > 0) {
+      const before = new Set(test.sections[attempt.sectionIdx - 1].questionIds.map(String));
+      return NextResponse.json({
+        status: "break", screenWatch: !!test.screenWatch, testName: test.name, kind: attempt.kind, sections: test.sections.map((s) => s.name), next: attempt.sectionIdx,
+        answered: attempt.answers.filter((a) => a.choice != null && before.has(String(a.qid))).length, total: before.size, startsAt: attempt.sectionStartedAt,
+      });
+    }
 
     const section = test.sections[attempt.sectionIdx];
     await connectDB();
@@ -77,7 +86,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     if (!body.answers?.length && !body.flags?.length && body.reached == null) {
       if (!isValidObjectId(params.id)) throw new HttpError(404, "Attempt not found");
       await connectDB();
-      const a = await Attempt.findOne({ _id: params.id, userId: user._id }).select("status sectionIdx timeCredits conn.lastSeenAt").lean();
+      const a = await Attempt.findOne({ _id: params.id, userId: user._id }).select("status sectionIdx sectionStartedAt timeCredits conn.lastSeenAt").lean();
       if (!a) throw new HttpError(404, "Attempt not found");
       if (a.status !== "in_progress") return NextResponse.json({ ok: false, status: a.status });
       const credited = await creditGap(a);
@@ -89,6 +98,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     try {
     const { attempt, test } = await loadAttempt(params.id, user);
     if (attempt.status !== "in_progress") throw new HttpError(409, "Time is up or the test is already finished");
+    if (onBreak(attempt)) throw new HttpError(409, "The next section has not started yet");
 
     const allowed = new Set(test.sections[attempt.sectionIdx].questionIds.map(String));
     // Mode aman: nomor yang sudah dilewati tidak bisa dijawab/diubah lagi (ditegakkan di server, bukan hanya di layar).

@@ -123,13 +123,12 @@ const PLAN = [
   // Satu percakapan Konselor AI tentang simulasi terakhir.
   const last = await Attempt.findOne({ userId: user._id, kind: "sim", status: "submitted" }).sort({ finishedAt: -1 });
   if (last && !(await CounselorThread.exists({ userId: user._id, attemptId: last._id }))) {
-    const q = "What should I focus on in the next two weeks to reach 550?";
+    const q = "Kenapa skor bagian terlemah saya rendah?";
     const ctx = await buildCounselorContext(user._id);
     const { result, mock } = await counselorReply(ctx, [], q);
     await CounselorThread.create({
-      userId: user._id, attemptId: last._id, title: "Test result",
-      messages: [{ role: "user", content: q, at: new Date() }, { role: "assistant", content: result.reply, at: new Date(), mock }],
-      actionPlan: (result.actionPlan ?? []).map((p) => ({ text: p.text, done: false, dueAt: p.dueInDays ? new Date(Date.now() + p.dueInDays * DAY) : undefined })),
+      userId: user._id, attemptId: last._id, title: "Hasil tes",
+      messages: [{ role: "user", content: q, at: new Date() }, { role: "assistant", content: result.reply, at: new Date(), mock, tip: result.tip, link: result.link }],
     });
     console.log(`counselor: 1 conversation (${mock ? "rule-based" : "Claude"})`);
   }
