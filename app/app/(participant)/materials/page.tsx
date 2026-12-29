@@ -3,37 +3,23 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useApi } from "@/lib/useApi";
-import { Loading, ErrorNote, Empty } from "@/components/Charts";
+import { Baris, Gagal, Judul, Memuat } from "@/components/ei/ui";
 
 type M = { id: string; title: string; slug: string; summary?: string; kind: "rich" | "html"; tags: string[]; locked: boolean; progress: { score: number | null; completed: boolean } | null };
 
 export default function Materi() {
-  const { data, loading, error } = useApi<{ materials: M[] }>("/api/materials");
+  const { data, loading, error, reload } = useApi<{ materials: M[] }>("/api/materials");
   const [tag, setTag] = useState("");
-  if (loading) return <Loading />;
-  const all = data?.materials ?? [];
-  const tags = Array.from(new Set(all.flatMap((m) => m.tags)));
-  const list = all.filter((m) => !tag || m.tags.includes(tag));
+  if (loading) return <Memuat />;
+  const semua = data?.materials ?? [], tags = Array.from(new Set(semua.flatMap((m) => m.tags))), list = semua.filter((m) => !tag || m.tags.includes(tag));
   return (
-    <div className="flex flex-col gap-5">
-      <div><h1 className="page-title">Materials</h1><p className="mt-1 text-ink-soft">Materials and interactive exercises to strengthen your weak areas.</p></div>
-      <ErrorNote text={error} />
-      {tags.length > 0 && <div className="flex flex-wrap gap-2">{["", ...tags].map((t) => <button key={t || "all"} onClick={() => setTag(t)} className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${tag === t ? "border-navy bg-navy text-white" : "border-line-strong bg-white text-navy"}`}>{t || "All"}</button>)}</div>}
-      {list.length === 0 ? <Empty>No published materials yet. New materials appear here when your program publishes them.</Empty> : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {list.map((m) => (
-            <Link key={m.id} href={`/materials/${m.slug}`} className={`card flex flex-col gap-2 hover:border-brand ${m.locked ? "bg-canvas" : ""}`}>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="badge-muted">{m.kind === "html" ? "Interactive exercise" : "Reading"}</span>
-                {m.progress?.completed && <span className="badge-ok">Score {m.progress.score ?? "-"}</span>}
-              </div>
-              <h2 className="font-display text-lg font-extrabold text-navy">{m.title}</h2>
-              {m.summary && <p className="flex-1 text-sm text-ink-soft">{m.summary}</p>}
-              <p className="text-sm font-semibold text-brand">{m.progress ? "Open again" : "Start learning"}</p>
-            </Link>
-          ))}
-        </div>
-      )}
-    </div>
+    <>
+      <Link href="/latihan" className="ei-link self-start">Kembali ke Latihan</Link>
+      <Judul t="Materi" s="Bacaan dan latihan interaktif untuk menguatkan topik Anda." />
+      {error && <Gagal teks={error} ulang={reload} />}
+      {tags.length > 0 && <div role="group" aria-label="Topik" className="flex flex-wrap gap-2">{["", ...tags].map((t) => <button key={t || "semua"} type="button" aria-pressed={tag === t} onClick={() => setTag(t)} className="ei-seg !rounded-full">{t || "Semua"}</button>)}</div>}
+      {list.length ? <ul>{list.map((m) => <Baris key={m.id} judul={m.title} teks={`${m.kind === "html" ? "Latihan interaktif" : "Bacaan"}${m.summary ? `. ${m.summary}` : ""}`} status={m.progress?.completed ? (m.kind === "html" && m.progress.score != null ? `Nilai ${m.progress.score}` : "Selesai ✓") : undefined} href={`/materials/${m.slug}`} aksi={m.progress ? "Buka lagi" : "Mulai"} />)}</ul>
+        : !error && <p className="ei-cream">Belum ada materi. Materi baru muncul di sini setelah diterbitkan program Anda.</p>}
+    </>
   );
 }

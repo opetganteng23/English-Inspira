@@ -18,10 +18,10 @@ export function Perjalanan({ p }: { p: ProgramJson }) {
   return (
     <section className="flex flex-col gap-4">
       <h2 className="ei-h2">Perjalanan Anda</h2>
-      <ol className="!grid !grid-cols-2 gap-2 lg:!grid-cols-4">
+      <ol className="!grid !grid-cols-2 gap-1.5 min-[350px]:!grid-cols-4 sm:gap-2">
         {tahap.map((x, n) => {
           const kini = n === p.stage - 1, selesai = x.ket === "Selesai";
-          return <li key={x.nama}><button type="button" aria-pressed={pilih === n} aria-current={kini ? "step" : undefined} onClick={() => setI(n)} className={`flex min-h-[80px] w-full flex-col items-center justify-center rounded-2xl border-2 px-2 text-ei-navy ${kini ? "border-ei-navy bg-ei-gold" : selesai ? "border-ei-blue bg-ei-pale" : "border-ei-border bg-white"} ${pilih === n && !kini ? "!border-ei-navy" : ""}`}><b className="font-semibold">{x.nama}</b><span className="text-sm">{selesai && <span aria-hidden>✓ </span>}{x.ket}</span></button></li>;
+          return <li key={x.nama}><button type="button" aria-pressed={pilih === n} aria-current={kini ? "step" : undefined} onClick={() => setI(n)} className={`flex min-h-[80px] w-full flex-col items-center justify-center rounded-2xl border-2 px-1 text-ei-navy ${kini ? "border-ei-navy bg-ei-gold" : selesai ? "border-ei-blue bg-ei-pale" : "border-ei-border bg-white"} ${pilih === n && !kini ? "!border-ei-navy" : ""}`}><b className="text-[15px] font-semibold leading-tight sm:text-base">{x.nama}</b><span className="text-[13px] sm:text-sm">{selesai && <span aria-hidden>✓ </span>}{x.ket}</span></button></li>;
         })}
       </ol>
       <p aria-live="polite" className="ei-sub">{k.teks}{k.link && <> <Link href={k.link[0]} className="font-semibold text-ei-blue underline">{k.link[1]}</Link></>}</p>

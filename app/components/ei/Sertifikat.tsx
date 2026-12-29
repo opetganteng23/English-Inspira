@@ -17,7 +17,7 @@ export function KartuSertifikat({ c }: { c: Sert }) {
     <div className="flex flex-col gap-5 rounded-3xl border-[5px] border-ei-gold bg-[#fffdf6] p-6 sm:p-8">
       <p className="font-display text-lg font-bold">English Inspira AI</p>
       <div><p className="ei-small">Diberikan kepada</p><p className="break-words font-display text-[26px] font-bold leading-tight">{c.data.name}</p></div>
-      <div><p>Skor resmi EPTA <b className="ei-num font-display text-[26px]">{c.data.scores?.total ?? "-"}</b></p><p className="ei-small">Tes tanggal {tglId(c.data.testDate ?? c.issuedAt)} · No. <span className="break-all">{c.number}</span></p></div>
+      <div><p>Skor resmi EPTA <b className="ei-num font-display text-[26px]">{c.data.scores?.total ?? "-"}</b></p><p className="ei-small">Tes tanggal {tglId(c.data.testDate ?? c.issuedAt)} · <span className="inline-block">No. {c.number}</span></p></div>
     </div>
   );
 }

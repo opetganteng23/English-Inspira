@@ -12,7 +12,7 @@ import { bestPlanDone, ensurePlan, latestScored, planView, topicRows } from "./p
 import { currentRequest, deriveOfficial, LABEL_RESMI, lastSim, legacyRegistration } from "./official";
 import { namaLevel, type Bagian } from "./istilah";
 import { sisaHari } from "./tanggal";
-import { getFeatures } from "./features";
+import { featuresFor } from "./features";
 import { User } from "@/models/User";
 import { Attempt, Test, type AttemptDoc, type TestDoc } from "@/models/Test";
 import { Institution } from "@/models/Institution";
@@ -60,7 +60,7 @@ export async function programFor(userId: Types.ObjectId | string, opts: { ended?
     exemptFromDelay(u) ? null : Attempt.findOne({ userId: u._id, kind: "placement", status: "submitted", ...pendingEffectsFilter }).sort({ finishedAt: -1 }).select("releaseAt finishedAt sectionScores.total").lean(),
     latestScored(u._id),
     Attempt.find({ userId: u._id, status: "in_progress", kind: { $in: ["placement", "sim", "final", "practice"] } }).sort({ startedAt: -1 }).select("testId kind sectionIdx startedAt answers.qid").lean(),
-    getFeatures(),
+    featuresFor(u),
   ]);
 
   // Tes awal: pilih yang memang dijadwalkan atau terbuka untuk peserta ini.

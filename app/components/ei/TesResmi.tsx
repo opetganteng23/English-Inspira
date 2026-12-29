@@ -33,7 +33,7 @@ function PilihWaktu({ v, set }: { v: Waktu; set: (w: Waktu) => void }) {
 /** Formulir minta jadwal, minta tes ulang, dan minta jadwal baru setelah terlewat (alasan boleh kosong). */
 function FormJadwal({ p, judul, alasan }: { p: ProgramJson; judul: string; alasan?: boolean }) {
   const { reload } = useProgram();
-  const [ya, setYa] = useState(false), [when, setWhen] = useState<Waktu>("any"), [why, setWhy] = useState("");
+  const [ya, setYa] = useState(!!alasan), [when, setWhen] = useState<Waktu>("any"), [why, setWhy] = useState("");
   const [err, setErr] = useState(""), [salahNama, setSalahNama] = useState(false), [busy, setBusy] = useState(false);
   async function kirim(e: React.FormEvent) {
     e.preventDefault(); setErr("");
@@ -44,8 +44,10 @@ function FormJadwal({ p, judul, alasan }: { p: ProgramJson; judul: string; alasa
   return (
     <form id="minta" onSubmit={kirim} noValidate className="ei-card flex scroll-mt-6 flex-col gap-5">
       <h2 className="ei-h2">{judul}</h2>
+      {!alasan && <>
       <div><p className="ei-label">Nama di sertifikat</p><p className="break-words font-display text-xl font-bold">{p.name || "Belum diisi"}</p><Link href="/profile" className="ei-link">Ubah nama di Profil</Link></div>
       <div className="flex flex-col gap-1.5"><label className={`flex min-h-[56px] cursor-pointer items-center gap-3.5 rounded-[14px] border-2 px-4 py-2 sm:self-start sm:pr-8 ${salahNama ? "border-ei-danger" : "border-ei-input"}`}><input type="checkbox" className="ei-check" checked={ya} aria-invalid={salahNama || undefined} aria-describedby={salahNama ? "nama-err" : undefined} onChange={(e) => { setYa(e.target.checked); setSalahNama(false); }} />Nama ini sama dengan KTP atau paspor saya</label>{salahNama && <p id="nama-err" role="alert" className="ei-err">{PESAN.namaResmi}</p>}</div>
+      </>}
       {alasan && <div className="flex flex-col gap-2"><span className="ei-label" id="alasan">Apa yang terjadi? (opsional)</span><div role="group" aria-labelledby="alasan" className="flex flex-wrap gap-2">{ALASAN.map((a) => <button key={a} type="button" aria-pressed={why === a} className="ei-seg" onClick={() => setWhy(why === a ? "" : a)}>{a}</button>)}</div></div>}
       <PilihWaktu v={when} set={setWhen} />
       <Salah teks={err} />
@@ -114,7 +116,7 @@ export function HalamanTesResmi({ p }: { p: ProgramJson }) {
       hero = <Hero at={p.stage - 1} tag="Terkunci" title={judul} text={teks}><Actions><Link href={l[0]} className="ei-btn-gold">{l[1]}</Link></Actions></Hero>; break;
     }
     case "ready": hero = <Hero at={3} tag="Bisa diminta" title="Anda siap untuk tes resmi!" text={`Skor simulasi Anda ${last}${t ? `, sudah mencapai target ${teksTarget(t)}` : ""}. Isi permintaan singkat di bawah.`} />; bawah = <FormJadwal p={p} judul="Minta jadwal tes" />; break;
-    case "asked": hero = <Hero at={3} tag="Menunggu jadwal" title="Permintaan Anda sudah terkirim" text={<>Penyelenggara akan mengirim jadwalnya ke <span className="break-all">{p.email}</span>. Waktu pilihan Anda: {teksWaktu(o.when)}.</>}><button type="button" className="ei-btn-dark" onClick={batal}>Batalkan permintaan</button></Hero>; break;
+    case "asked": hero = <Hero at={3} tag="Menunggu jadwal" title="Permintaan Anda sudah terkirim" text={<>Penyelenggara akan mengirim jadwalnya ke <span className="[overflow-wrap:anywhere]">{p.email}</span>. Waktu pilihan Anda: {teksWaktu(o.when)}.</>}><button type="button" className="ei-btn-dark" onClick={batal}>Batalkan permintaan</button></Hero>; break;
     case "booked": case "day": {
       const h = o.opensAt ? hariKe(o.opensAt) - hariKe(p.now) : 0;
       hero = <Hero at={3} tag={o.label} title={o.status === "day" ? "Hari ini tes resmi Anda" : h <= 1 ? "Besok" : `${h} hari lagi`} text={<>{o.opensAt && <span className="block font-display text-xl font-bold text-ei-gold-light">{tglJam(o.opensAt)}</span>}<span className="mt-1.5 block">{di}{o.closesAt && o.testId ? ` Bisa dimulai sampai ${jamId(o.closesAt)}.` : ""}</span></>}>

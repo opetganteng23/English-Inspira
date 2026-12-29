@@ -23,10 +23,11 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
     <div lang="id" className="flex min-h-dvh flex-col bg-white lg:flex-row">
       <aside className="relative shrink-0 overflow-hidden bg-[#193a80] text-white lg:w-1/2">
         <Mountain className="absolute inset-x-0 bottom-0 hidden h-[62%] w-full lg:block" />
-        <div className="relative flex flex-col gap-3 px-5 py-5 sm:px-9 lg:gap-9 lg:py-9">
+        <div className="relative flex flex-col gap-3 px-5 pt-5 sm:px-9 lg:gap-9 lg:py-9">
           <Link href="/" className="self-start text-lg font-bold">English Inspira AI</Link>
-          <p className="max-w-[13ch] font-display text-[40px] font-bold leading-[1.2] max-lg:hidden">Setiap langkah mendekatkan Anda ke target.</p>
+          <p className="max-w-[24ch] font-display text-[22px] font-bold leading-[1.25] lg:max-w-[16ch] lg:text-[40px] lg:leading-[1.2]">Setiap langkah mendekatkan Anda ke target.</p>
         </div>
+        <Mountain className="-mt-2 h-[150px] w-full lg:hidden" />
       </aside>
       <main className="flex flex-1 items-start justify-center px-5 py-8 sm:px-9 lg:items-center lg:py-10"><div className="flex w-full max-w-[440px] flex-col gap-5">{children}</div></main>
     </div>

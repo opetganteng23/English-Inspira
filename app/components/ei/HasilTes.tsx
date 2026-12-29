@@ -120,6 +120,7 @@ function Riwayat({ p, kini }: { p: ProgramJson; kini?: string }) {
       {t.length > 1 ? <div className="max-w-[640px]"><GrafikSkor titik={t} target={p.target} /></div> : <p className="ei-sub">Ini hasil pertama Anda. Grafik progres muncul setelah tes berikutnya.</p>}
       {error && <p className="ei-err">{error}</p>}
       {lain.length > 0 && <ul>{lain.map((a) => <Baris key={a.id} judul={t.find((x) => x.id === a.id)?.label ?? jenisTes(a.kind)} teks={a.finishedAt ? tglId(a.finishedAt) : undefined} status={a.percent != null ? `${a.percent}% benar` : a.kind === "final" ? `Skor resmi ${a.scoreEst}` : `Perkiraan skor ${a.scoreEst}`} href={`/results/${a.id}`} />)}</ul>}
+      {p.features.externalResults && <Link href="/upload-result" className="ei-link self-start">Unggah skor dari tes lain</Link>}
     </section>
   );
 }

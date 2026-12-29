@@ -11,13 +11,16 @@ export function Mountain({ at = 0, className = "" }: { at?: number; className?: 
   const n = Math.max(0, Math.min(4, at)), a = TITIK[Math.floor(n)], b = TITIK[Math.ceil(n)], f = n % 1;
   const x = a[0] + (b[0] - a[0]) * f, y = a[1] + (b[1] - a[1]) * f;
   return (
-    <svg viewBox="0 0 620 620" preserveAspectRatio="xMidYMax slice" aria-hidden className={className}>
-      <rect width="620" height="620" fill="#193a80" />
+    <svg viewBox="0 0 620 620" preserveAspectRatio="xMidYMax meet" aria-hidden className={className}>
+      {/* Gambar selalu utuh; langit, bukit, dan tanah dilanjutkan melewati bingkai supaya memenuhi ruang yang lebih lebar. */}
+      <rect x="-3000" y="-3000" width="6620" height="3620" fill="#193a80" />
+      <path d="M-3000 311H1V471H-3000Z M619 285H3620V471H619Z" fill="#3463b3" />
       <circle cx="475" cy="148" r="79" fill="var(--color-gold)" />
       <path d="M0 311 C60 262 150 250 225 304 L225 470 L0 470Z M440 236 C500 236 560 254 620 285 L620 470 L420 470Z" fill="#3463b3" />
       <path d="M367 130 C290 165 215 330 130 460 L440 470 C425 350 395 220 367 130Z" fill="#7097db" />
       <path d="M367 130 C400 145 430 190 470 250 C520 325 570 400 625 440 L625 470 L425 470 C435 370 395 230 367 130Z" fill="#4b78c4" />
       <path d="M0 435 C90 415 180 432 260 446 C330 458 400 455 440 451 C500 446 560 462 620 458 L620 620 L0 620Z" fill="var(--color-navy)" />
+      <path d="M-3000 435H1V620H-3000Z M619 458H3620V620H619Z" fill="var(--color-navy)" />
       <path d="M367 53 L367 140" stroke="#fff" strokeWidth="7" strokeLinecap="round" />
       <path d="M371 56 L433 76 L371 97Z" fill="var(--color-accent)" />
       <path d="M367 140 L369 235 C372 262 386 275 377 292 C366 316 322 340 312 362 C307 382 340 408 337 430 C334 450 300 478 214 507" fill="none" stroke="#fff" strokeWidth="9" strokeLinecap="round" strokeDasharray="1 24" />
@@ -37,11 +40,11 @@ export function Hero({ tag, title, text, children, side, at, as: H = "h2" }: { t
         <div className="flex w-full flex-col gap-2"><H className="ei-hero-title">{title}</H>{text && <div className="max-w-[60ch] text-base leading-relaxed text-ei-on-navy">{text}</div>}</div>
         {children}
       </div>
-      {side ? <div className="flex flex-col justify-center p-6 pt-0 sm:p-9 lg:pl-0">{side}</div> : at != null ? <Mountain at={at} className="h-[190px] w-full lg:h-full lg:min-h-[340px]" /> : null}
+      {side ? <div className="flex flex-col justify-center p-6 pt-0 sm:p-9 lg:pl-0">{side}</div> : at != null ? <Mountain at={at} className="h-[260px] w-full lg:h-full lg:min-h-[340px]" /> : null}
     </section>
   );
 }
-export const Actions = ({ children }: { children: React.ReactNode }) => <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">{children}</div>;
+export const Actions = ({ children }: { children: React.ReactNode }) => <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">{children}</div>;
 
 /** Isian dengan label di atas, petunjuk, dan pesan kesalahan di bawahnya. */
 type FieldProps = { label: React.ReactNode; hint?: React.ReactNode; error?: string; aside?: React.ReactNode } & React.InputHTMLAttributes<HTMLInputElement>;

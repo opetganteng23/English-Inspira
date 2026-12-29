@@ -34,7 +34,7 @@ export function PilihTarget({ p }: { p: ProgramJson }) {
   async function pilih(t: number) { const old = v; setV(t); setErr(""); try { await api("/api/program/onboarding", { json: { target: t }, silent: true }); await reload(); } catch (e) { setV(old); setErr((e as Error).message); } }
   return (
     <div className="flex flex-col gap-1">
-      <div role="group" aria-label="Target skor" className="flex flex-wrap items-center gap-2"><span className="mr-1 text-base">Target skor</span>{TARGETS.map((t) => <button key={t} type="button" aria-pressed={v === t} className="ei-seg !px-3" onClick={() => pilih(t)}>{teksTarget(t)}</button>)}</div>
+      <div role="group" aria-label="Target skor" className="flex flex-wrap items-center gap-1.5 sm:gap-2"><span className="mr-1 text-[15px] sm:text-base">Target skor</span>{TARGETS.map((t) => <button key={t} type="button" aria-pressed={v === t} className="ei-seg !px-2.5 sm:!px-3" onClick={() => pilih(t)}>{teksTarget(t)}</button>)}</div>
       {err && <p role="alert" className="ei-err">{err}</p>}
     </div>
   );
@@ -61,7 +61,7 @@ function Mengenal({ p }: { p: ProgramJson }) {
           return <li key={k} aria-current={step === k ? "step" : undefined}>{o[k] ? (k === "sample" ? <Link href="/contoh-soal" className="block min-h-[44px]">{isi}</Link> : <button type="button" className="block min-h-[44px] w-full text-left" onClick={() => setUbah(k)}>{isi}</button>) : <span className="block min-h-[44px]">{isi}</span>}</li>;
         })}</ol>
         {step === "goal" && <><Judul t="Untuk apa Anda belajar?" s="Pilih satu. Bisa diubah kapan saja di Profil." />
-          <div className="grid gap-2 sm:grid-cols-2">{Object.entries(TUJUAN).map(([k, l]) => <button key={k} type="button" disabled={busy} aria-pressed={p.goal === k} className={`${pilihan} aria-pressed:bg-ei-gold`} onClick={() => kirim({ goal: k })}>{l}</button>)}</div>
+          <div className="grid grid-cols-2 gap-2">{Object.entries(TUJUAN).map(([k, l]) => <button key={k} type="button" disabled={busy} aria-pressed={p.goal === k} className={`${pilihan} aria-pressed:bg-ei-gold`} onClick={() => kirim({ goal: k })}>{l}</button>)}</div>
           <button type="button" className="ei-link-dark self-start" disabled={busy} onClick={() => kirim({ skip: "goal" })}>Lewati dulu</button></>}
         {step === "target" && <><Judul t="Berapa skor yang Anda butuhkan?" s="Lihat syarat kampus, beasiswa, atau tempat kerja Anda." />
           <div className="!grid !grid-cols-2 gap-2 sm:!grid-cols-4">{TARGETS.map((t) => <button key={t} type="button" disabled={busy} aria-pressed={p.target === t} className={`${pilihan} justify-center text-xl aria-pressed:bg-ei-gold`} onClick={() => kirim({ target: t })}>{teksTarget(t)}</button>)}</div>
@@ -72,7 +72,7 @@ function Mengenal({ p }: { p: ProgramJson }) {
           : <><Judul t={`Anda siap${p.firstName ? `, ${p.firstName}` : ""}!`} s="Sambil menunggu jadwal, pastikan perangkat Anda siap dipakai untuk tes." /><Actions><button type="button" className="ei-btn-gold" onClick={() => setCek(true)}>Cek perangkat</button></Actions></>)}
         {err && <p role="alert" className="font-semibold">{err}</p>}
       </div>
-      <Mountain at={selesai / 3} className="h-[190px] w-full lg:h-full lg:min-h-[340px]" />
+      <Mountain at={selesai / 3} className="h-[260px] w-full lg:h-full lg:min-h-[340px]" />
     </section>
   );
 }

@@ -16,28 +16,28 @@ function useMinta() {
   }
   return { asked, busy, err, minta, inst: program?.institution?.name ?? "institusi Anda" };
 }
-const MILIK = (
-  <section className="flex flex-col gap-1"><h2 className="ei-h2">Tetap bisa dibuka</h2>
-    <ul><Baris judul="Hasil tes" teks="Skor, pembahasan, dan laporan PDF Anda." href="/results" aksi="Buka" /><Baris judul="Sertifikat" teks="Unduh dan bagikan kapan saja." href="/certificates" aksi="Buka" /><Baris judul="Profil" teks="Data diri dan pengaturan akun." href="/profile" aksi="Buka" /><Baris judul="Bantuan" teks="Jawaban singkat dan jalan ke admin." href="/help" aksi="Buka" /></ul>
-  </section>
-);
-
-/** L-15: pengganti Beranda, Tes saya, Latihan, dan AI Counselor setelah masa akses berakhir. */
+/** L-15 (Gambar 5.30): pengganti Beranda, Tes saya, Latihan, dan AI Counselor setelah masa akses berakhir. */
 export function AksesBerakhir() {
   const { program: p } = useProgram();
   const m = useMinta();
   if (!p) return <Memuat />;
   return (
     <>
-      <Judul t="Akses" s={`Halo, ${p.firstName || "peserta"}.`} />
-      <Hero as="h2" tag="Akses berakhir" title={p.access.endsAt ? `Masa akses Anda berakhir ${tglId(p.access.endsAt)}` : "Masa akses Anda sudah berakhir"}
-        text={m.asked ? `Permintaan perpanjangan Anda sudah dikirim ke ${m.inst}. Kabarnya akan masuk ke email Anda.` : `Akses diberikan oleh ${m.inst}. Minta perpanjangan untuk membuka lagi tes, latihan, dan AI Counselor.`}>
-        {!m.asked && <Actions><button className="ei-btn-gold" onClick={m.minta} disabled={m.busy}>{m.busy ? "Mengirim…" : "Minta perpanjangan"}</button></Actions>}
-        {m.asked && <p role="status" className="font-semibold text-ei-gold-light">Permintaan terkirim</p>}
+      <Judul t="Akses Anda" />
+      <Hero at={Math.max(0, p.stage - 1)} tag="Berakhir" title="Akses Anda sudah berakhir"
+        text={m.asked ? `Permintaan perpanjangan sudah dikirim ke ${m.inst}. Kabarnya akan masuk ke email Anda.` : `Akses dari ${m.inst} berakhir${p.access.endsAt ? ` pada ${tglId(p.access.endsAt)}` : ""}. Minta perpanjangan untuk melanjutkan belajar.`}>
+        {m.asked ? <p role="status" className="font-semibold text-ei-gold-light">Permintaan terkirim ✓</p> : <Actions><button className="ei-btn-gold" onClick={m.minta} disabled={m.busy}>{m.busy ? "Mengirim…" : "Minta perpanjangan"}</button></Actions>}
       </Hero>
       <Salah teks={m.err} />
-      <p className="ei-cream text-base">Progres belajar Anda tidak dihapus. Begitu akses dibuka lagi, Anda melanjutkan dari tempat terakhir.</p>
-      {MILIK}
+      <div className="grid gap-8 lg:grid-cols-2">
+        <section className="flex flex-col gap-1"><h2 className="ei-h2">Masih bisa Anda buka</h2>
+          <ul><Baris judul="Hasil tes" teks="Skor dan analisis Anda" href="/results" aksi="Buka" /><Baris judul="Sertifikat" teks={p.certificate ? `Nomor ${p.certificate.number}` : "Belum terbit"} href="/certificates" aksi="Buka" /><Baris judul="Profil" teks="Data dan keamanan akun" href="/profile" aksi="Buka" /></ul>
+        </section>
+        <section className="ei-cream flex flex-col gap-3 self-start"><h2 className="ei-h3">Terkunci sampai diperpanjang</h2>
+          <ul className="list-disc space-y-1.5 pl-5"><li>Latihan dan simulasi</li><li>AI Counselor</li><li>Permintaan jadwal tes</li></ul>
+          <p>Progres Anda tidak dihapus. Setelah diperpanjang, Anda melanjutkan dari titik yang sama.</p>
+        </section>
+      </div>
     </>
   );
 }
@@ -50,8 +50,8 @@ export function AksesAktif() {
   const akhir = p.access.endsAt;
   return (
     <>
-      <Judul t="Akses" s={`Akses Anda diberikan oleh ${m.inst}.`} />
-      <Hero tag="Aktif" title={akhir ? `Aktif sampai ${tglId(akhir)}` : "Akses Anda aktif tanpa batas tanggal"} text={akhir ? `${teksSisa(sisaHari(akhir)).replace(/^./, (c) => c.toUpperCase())}. ${m.asked ? "Permintaan perpanjangan Anda sudah dikirim. Kabarnya akan masuk ke email Anda." : "Perlu waktu lebih lama? Kirim permintaan perpanjangan dari sini."}` : undefined}>
+      <Judul t="Akses Anda" s={`Akses Anda diberikan oleh ${m.inst}.`} />
+      <Hero at={Math.max(0, p.stage - 1)} tag="Aktif" title={akhir ? `Aktif sampai ${tglId(akhir)}` : "Akses Anda aktif tanpa batas tanggal"} text={akhir ? `${teksSisa(sisaHari(akhir)).replace(/^./, (c) => c.toUpperCase())}. ${m.asked ? "Permintaan perpanjangan Anda sudah dikirim. Kabarnya akan masuk ke email Anda." : "Perlu waktu lebih lama? Kirim permintaan perpanjangan dari sini."}` : undefined}>
         {akhir && !m.asked && <Actions><button className="ei-btn-gold" onClick={m.minta} disabled={m.busy}>{m.busy ? "Mengirim…" : "Minta perpanjangan"}</button></Actions>}
       </Hero>
       <Salah teks={m.err} />

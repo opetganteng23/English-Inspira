@@ -8,7 +8,7 @@ import { useApi } from "@/lib/useApi";
 import { BAGIAN, HARI6, HARI6_LENGKAP, namaBagian, type Bagian } from "@/lib/istilah";
 import type { ItemView, PlanView } from "@/lib/practice";
 import type { ProgramJson } from "@/lib/program";
-import { Actions, Gagal, Hero, Judul, Memuat, Salah } from "./ui";
+import { Actions, Baris, Gagal, Hero, Judul, Memuat, Salah } from "./ui";
 
 export type Sesi = { id: string; kind: "plan" | "topic" | "sample" | "retry"; title: string; status: "active" | "done" | "replaced"; dayName: string | null; items: ItemView[]; correct: number; wrong: number };
 type Isi = { plan: PlanView | null; topics: Record<Bagian, { topic: string; name: string; correct: number; total: number }[]>; retry: { ref: string; label: string; topic: string; section: string | null }[] };
@@ -83,6 +83,7 @@ export function HalamanLatihan({ p }: { p: ProgramJson }) {
             : <p>Belum ada. Soal yang keliru akan tersimpan di sini supaya bisa Anda coba lagi.</p>}
         </section>
       </div>
+      {p.features.learning && <section className="flex flex-col gap-1"><h2 className="ei-h2">Materi dari program Anda</h2><ul><Baris judul="Kursus" teks="Unit belajar berurutan, dengan kuis di akhir unit." href="/learn" aksi="Buka" /><Baris judul="Materi" teks="Bacaan dan latihan interaktif per topik." href="/materials" aksi="Buka" /></ul></section>}
     </>
   );
 }

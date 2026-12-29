@@ -60,7 +60,7 @@ export function PesertaShell({ ended, preview, children }: { ended: boolean; pre
         <a href="#isi" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-xl focus:bg-white focus:px-4 focus:py-3 focus:font-semibold">Langsung ke isi</a>
         <aside className="bg-ei-pale md:sticky md:top-0 md:flex md:h-dvh md:w-[220px] md:shrink-0 md:flex-col md:overflow-y-auto">
           <div className="flex items-center justify-between gap-2 px-4 py-3 md:py-5">
-            <Link href="/home" className="font-display text-lg font-bold leading-tight text-ei-navy md:max-w-[90px] md:text-[17px]">English Inspira AI</Link>
+            <Link href="/home" className="font-display text-lg font-bold leading-tight text-ei-navy max-md:max-w-[110px] md:max-w-[96px] md:text-base">English Inspira AI</Link>
             <span className="flex items-center gap-1"><span className="md:hidden"><Notifikasi /></span>{bantuan}</span>
           </div>
           <nav aria-label="Menu utama" className="px-4 pb-3 md:pb-0">
