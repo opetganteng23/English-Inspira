@@ -129,7 +129,7 @@ function IsiRuang({ params, setWatch, credit }: { params: { id: string }; setWat
       if (d.secure) start = reachedRef.current;
       else {
         let saved = NaN;
-        try { saved = Number(sessionStorage.getItem(`ei-pos:${params.id}:${d.section.index}`) ?? NaN); /* tanpa ?? NaN, null terbaca 0 dan peserta selalu kembali ke soal 1 */ } catch { /* penyimpanan tidak tersedia */ }
+        try { saved = Number(localStorage.getItem(`ei-pos:${params.id}:${d.section.index}`) ?? NaN); /* tanpa ?? NaN, null terbaca 0 dan peserta selalu kembali ke soal 1 */ } catch { /* penyimpanan tidak tersedia */ }
         const firstOpen = d.questions.findIndex((x) => !answered.has(x.id));
         start = Number.isInteger(saved) && saved >= 0 && saved < d.questions.length ? saved : firstOpen < 0 ? d.questions.length - 1 : firstOpen;
       }
@@ -149,7 +149,7 @@ function IsiRuang({ params, setWatch, credit }: { params: { id: string }; setWat
   // Simpan nomor soal yang sedang dibuka agar refresh tidak mengembalikan ke soal 1.
   useEffect(() => {
     if (!st || st.secure) return;
-    try { sessionStorage.setItem(`ei-pos:${params.id}:${st.section.index}`, String(cur)); } catch { /* penyimpanan tidak tersedia */ }
+    try { localStorage.setItem(`ei-pos:${params.id}:${st.section.index}`, String(cur)); } catch { /* penyimpanan tidak tersedia */ }
   }, [st, cur, params.id]);
 
   // Lacak soal yang sedang tampil.
@@ -326,7 +326,7 @@ function IsiRuang({ params, setWatch, credit }: { params: { id: string }; setWat
     setCur(i);
   };
   // Tombol Lanjut: soal kosong di tes satu arah minta konfirmasi dulu; soal terakhir membuka ringkasan bagian.
-  const lanjut = () => { if (cur === N - 1) return openConfirm(); if (secure && ans[q.id] == null) return setLewati(true); void goNext(); };
+  const lanjut = () => { if (cur === N - 1) return openConfirm(); if (ans[q.id] == null) return setLewati(true); void goNext(); };
   const firstOpen = st.questions.findIndex((x, i) => ans[x.id] == null && (!secure || i >= reachedRef.current));
   const unanswered = N - answered;
   const offline = net === "offline";
@@ -398,7 +398,7 @@ function IsiRuang({ params, setWatch, credit }: { params: { id: string }; setWat
           </div>
         </footer>
 
-        {lewati && <Dialog judul="Lanjut tanpa menjawab?" onTutup={() => setLewati(false)} aksi={<><button type="button" className="ei-btn-blue" autoFocus onClick={() => setLewati(false)}>Jawab dulu</button><button type="button" className="ei-btn-line !min-h-[52px]" onClick={() => { setLewati(false); void goNext(); }}>Lewati soal ini</button></>}>Anda belum memilih jawaban. Soal ini tidak bisa dibuka lagi setelah Anda melanjutkan.</Dialog>}
+        {lewati && <Dialog judul="Lanjut tanpa menjawab?" onTutup={() => setLewati(false)} aksi={<><button type="button" className="ei-btn-blue" autoFocus onClick={() => setLewati(false)}>Jawab dulu</button><button type="button" className="ei-btn-line !min-h-[52px]" onClick={() => { setLewati(false); void goNext(); }}>Lewati soal ini</button></>}>Anda belum memilih jawaban. {secure ? "Soal ini tidak bisa dibuka lagi setelah Anda melanjutkan." : "Anda masih bisa kembali ke soal ini selama bagian ini belum selesai."}</Dialog>}
         {keluar && <Dialog judul="Keluar dari tes?" onTutup={() => setKeluar(false)} aksi={<><button type="button" className="ei-btn-blue" autoFocus onClick={() => setKeluar(false)}>Tetap mengerjakan</button><button type="button" className="ei-btn-line !min-h-[52px]" onClick={async () => { await flush(); dirty.current.clear(); router.push(st.kind === "quiz" || st.kind === "section" ? "/learn" : "/tests"); }}>Simpan dan keluar</button></>}>Jawaban Anda tersimpan dan tes bisa dilanjutkan dari Tes saya. Waktu yang terpakai selama Anda pergi dikembalikan paling banyak 10 menit per bagian, jadi segera kembali.</Dialog>}
         {showNotice && !confirm && <Dialog judul="Tes ini satu arah" onTutup={closeNotice} aksi={<button type="button" className="ei-btn-blue" autoFocus onClick={closeNotice}>Mengerti, mulai</button>}><ul className="flex list-disc flex-col gap-2 pl-5"><li>Anda tidak bisa kembali ke soal sebelumnya.</li><li>Pilih jawaban dulu sebelum menekan Lanjut. Soal kosong dihitung salah.</li>{st.section.name === "listening" && <li>Setiap audio hanya diputar satu kali.</li>}<li>Di antara dua bagian ada jeda sebentar.</li></ul></Dialog>}
         {confirm && <Dialog judul={last ? "Kirim tes Anda?" : `Selesaikan ${nama}?`} onTutup={() => setConfirm(false)} aksi={<>

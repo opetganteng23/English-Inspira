@@ -21,7 +21,8 @@ export async function api(url: string, init?: RequestInit) {
 /** Tes jenis ini milik program belajar (dipasang di unit atau course), bukan tes terjadwal. */
 export const LEARNING_KINDS = ["quiz", "section"];
 
-export const NEW_DRAFT = (kind = "placement"): Draft => ({ name: "", kind, levelId: "", active: false, testMode: true, attempts: 0, sections: [{ name: "listening", durationSec: 35 * 60, questionIds: [] }, { name: "structure", durationSec: 25 * 60, questionIds: [] }, { name: "reading", durationSec: 55 * 60, questionIds: [] }] });
+// Buku handoff A-08: tes awal, simulasi, dan tes resmi satu arah. Admin masih bisa mematikannya.
+export const NEW_DRAFT = (kind = "placement"): Draft => ({ name: "", kind, levelId: "", active: false, testMode: true, secureMode: ["placement", "sim", "final"].includes(kind), attempts: 0, sections: [{ name: "listening", durationSec: 35 * 60, questionIds: [] }, { name: "structure", durationSec: 25 * 60, questionIds: [] }, { name: "reading", durationSec: 55 * 60, questionIds: [] }] });
 
 export async function loadDraft(id: string): Promise<Draft> {
   const t = await api(`/api/admin/tests/${id}`);
