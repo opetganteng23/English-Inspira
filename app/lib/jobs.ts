@@ -4,7 +4,7 @@ import { expireEnrollments } from "./access";
 import { MailJob, Invitation } from "@/models/Access";
 import { Otp } from "@/models/Otp";
 import { markLatePlanItems } from "./study-plan";
-import { planDeadlineReminders, quotaWarnings, contractWarnings } from "./reminders";
+import { planDeadlineReminders, quotaWarnings, contractWarnings, accessWarnings, mondayPlanReminders } from "./reminders";
 import { sendSessionReminders } from "./coaching";
 import { retryFallbackAnalyses } from "./analysis";
 import { releaseDueResults } from "./attempts";
@@ -39,7 +39,7 @@ export async function dailyJob() {
   const invs = await Invitation.deleteMany({ status: { $ne: "pending" }, updatedAt: { $lt: old } });
   await Otp.deleteMany({ expiresAt: { $lt: new Date() } }); // TTL juga membersihkan; ini cadangan
   const planLate = await markLatePlanItems();
-  const reminders = { plan: await planDeadlineReminders(), quota: await quotaWarnings(), contract: await contractWarnings() };
+  const reminders = { plan: await planDeadlineReminders(), quota: await quotaWarnings(), contract: await contractWarnings(), access: await accessWarnings(), weeklyPlan: await mondayPlanReminders() };
   // Retensi PDF: file asli dihapus saat kedaluwarsa; nilai terverifikasi dan analisis tetap ada.
   let pdfPurged = 0;
   const bucket = await pdfBucket();

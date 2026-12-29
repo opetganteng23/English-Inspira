@@ -3,15 +3,27 @@ import { Certificate } from "@/models/Itp";
 import { Attempt, Test } from "@/models/Test";
 import { nextSeq } from "@/models/Settings";
 import type { Types } from "mongoose";
+import { randomInt } from "node:crypto";
 
 /** Skor total ITP dari 3 skor section (skala 31-68): rata-rata x 10, dibatasi 310-677. */
 export const itpTotal = (l: number, s: number, r: number) => Math.min(677, Math.max(310, Math.round(((l + s + r) / 3) * 10)));
 export const validSectionScore = (n: unknown) => typeof n === "number" && Number.isInteger(n) && n >= 31 && n <= 68;
 
+// Tanpa 0/O, 1/I/L, dan U/V agar mudah disalin dari cetakan.
+const ABJAD = "23456789ABCDEFGHJKMNPQRSTWXYZ";
+const acak = (n: number) => Array.from({ length: n }, () => ABJAD[randomInt(ABJAD.length)]).join("");
+/** Nomor sertifikat yang dikenali: baru (acak) dan lama (berurutan, sudah terlanjur dicetak). */
+export const CERT_NUMBER = /^EPTA-(?:(?:ITP|OFC|RPT)-\d{4}-\d{4,6}|OFC-\d{4}-[2-9A-HJKMNP-TW-Z]{5}-[2-9A-HJKMNP-TW-Z]{5})$/;
+
+/**
+ * Nomor sertifikat resmi acak dan tidak bisa ditebak (buku handoff 8.2): 29^10 kemungkinan per tahun.
+ * Nomor berurutan memungkinkan orang membuka sertifikat orang lain dengan mengganti angka terakhir.
+ */
 export async function certificateNumber(type: "itp" | "sim_report") {
   const y = new Date().getFullYear();
+  if (type === "itp") return `EPTA-OFC-${y}-${acak(5)}-${acak(5)}`;
   const seq = await nextSeq(`cert-${type}-${y}`);
-  return type === "itp" ? `EPTA-OFC-${y}-${String(seq).padStart(4, "0")}` : `EPTA-RPT-${y}-${String(seq).padStart(6, "0")}`;
+  return `EPTA-RPT-${y}-${String(seq).padStart(6, "0")}`;
 }
 
 /** Terbitkan/ perbarui sertifikat ITP resmi. Idempoten per registrasi. */
@@ -21,6 +33,15 @@ export async function issueItpCertificate(reg: { _id: Types.ObjectId; userId: Ty
   const existing = await Certificate.findOne({ registrationId: reg._id });
   if (existing) { existing.data = data; await existing.save(); return existing; }
   return Certificate.create({ userId: reg.userId, type: "itp", number: await certificateNumber("itp"), data, registrationId: reg._id });
+}
+
+/** Sertifikat dari alur tes resmi baru (L-12). Idempoten per permintaan. A-19: terbit juga bila skor di bawah target. */
+export async function issueOfficialCertificate(req: { _id: Types.ObjectId; userId: Types.ObjectId; fullName: string }, score: { listening: number; structure: number; reading: number; total: number }, testDate: Date) {
+  await connectDB();
+  const data = { name: req.fullName, scores: score, testDate };
+  const existing = await Certificate.findOne({ officialRequestId: req._id });
+  if (existing) { existing.data = data; await existing.save(); return existing; }
+  return Certificate.create({ userId: req.userId, type: "itp", number: await certificateNumber("itp"), data, officialRequestId: req._id });
 }
 
 /** Laporan hasil tes simulasi (bukan sertifikat resmi). Idempoten per attempt. */

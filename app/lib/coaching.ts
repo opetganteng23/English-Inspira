@@ -3,6 +3,7 @@ import { connectDB } from "./db";
 import { HttpError } from "./rbac";
 import { getParam } from "./config";
 import { audit } from "./audit";
+import { tglJam } from "./tanggal";
 import { notify } from "./notify";
 import { enqueueMail } from "./mailq";
 import { bookableLeft, canCancel, canMarkAttendance, canRegister, chargesQuota, overlaps, type AttendanceStatus } from "./coaching-rules";
@@ -76,7 +77,7 @@ export async function updateSlot(actor: Actor, id: string, i: SlotInput) {
   if (changed && s.booked > 0) {
     const bs = await Booking.find({ slotId: s._id, status: "booked" }).lean();
     const users = await User.find({ _id: { $in: bs.map((b) => b.userId) } }).select("email").lean();
-    for (const u of users) { await enqueueMail(u.email, "slot_changed", { startsAt: s.startsAt, link: `${APP()}/coaching` }); await notify(u._id, "slot_changed", { title: "Coaching schedule changed", body: s.startsAt.toLocaleString("en-GB"), href: "/coaching" }); }
+    for (const u of users) { await enqueueMail(u.email, "slot_changed", { startsAt: s.startsAt, link: `${APP()}/coaching` }); await notify(u._id, "slot_changed", { title: "Jadwal coaching Anda berubah", body: tglJam(s.startsAt), href: "/coaching" }); }
   }
   await audit(actor._id, "slot.update", id, { notified: changed && s.booked > 0 });
   return s;
@@ -96,7 +97,7 @@ export async function cancelSlot(actor: Actor, id: string, reason: string) {
   }
   s.status = "cancelled"; s.cancelReason = reason; s.booked = 0; await s.save();
   const users = await User.find({ _id: { $in: bs.map((b) => b.userId) } }).select("email").lean();
-  for (const u of users) { await enqueueMail(u.email, "slot_cancelled", { startsAt: s.startsAt, link: `${APP()}/coaching` }); await notify(u._id, "slot_cancelled", { title: "Coaching session cancelled by the coach", body: "Your quota is not reduced. Choose a replacement slot.", href: "/coaching" }); }
+  for (const u of users) { await enqueueMail(u.email, "slot_cancelled", { startsAt: s.startsAt, link: `${APP()}/coaching` }); await notify(u._id, "slot_cancelled", { title: "Sesi coaching Anda dibatalkan coach", body: "Kuota Anda tidak berkurang. Pilih jadwal pengganti.", href: "/coaching" }); }
   await audit(actor._id, "slot.cancel", id, { reason, bookings: bs.length });
   return s;
 }
@@ -137,7 +138,7 @@ export async function bookSlot(user: Actor & { currentLevelId?: Types.ObjectId |
     const coach = await User.findById(s.coachId).select("name").lean();
     const me = await User.findById(user._id).select("email").lean();
     if (me) await enqueueMail(me.email, "booking_confirmed", { coach: coach?.name ?? "Coach", ...mailBase(s) });
-    await notify(user._id, "booking_confirmed", { title: "Coaching booking confirmed", body: s.startsAt.toLocaleString("en-GB"), href: "/coaching" });
+    await notify(user._id, "booking_confirmed", { title: "Jadwal coaching Anda sudah dikonfirmasi", body: tglJam(s.startsAt), href: "/coaching" });
     await notify(s.coachId, "booking_new", { title: "A participant booked your slot", body: s.startsAt.toLocaleString("en-GB"), href: "/coach/sessions" });
     await audit(user._id, "booking.create", String(b._id));
     return b;
@@ -200,7 +201,7 @@ export async function sendSessionReminders() {
     if (!claimed.modifiedCount) continue;
     const bs = await Booking.find({ slotId: s._id, status: "booked" }).lean();
     const users = await User.find({ _id: { $in: bs.map((b) => b.userId) } }).select("email").lean();
-    for (const u of users) { await enqueueMail(u.email, "session_reminder", mailBase(s)); await notify(u._id, "session_reminder", { title: "Reminder: coaching session tomorrow", body: s.startsAt.toLocaleString("en-GB"), href: "/coaching" }); sent++; }
+    for (const u of users) { await enqueueMail(u.email, "session_reminder", mailBase(s)); await notify(u._id, "session_reminder", { title: "Sesi coaching Anda besok", body: tglJam(s.startsAt), href: "/coaching" }); sent++; }
   }
   return { slots: slots.length, emails: sent };
 }

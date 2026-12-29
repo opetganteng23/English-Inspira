@@ -115,7 +115,7 @@ async function save(a: AnalysisDoc, n: Narrative, hash: string, promptVersion: s
   });
   if (a.attemptId) {
     await Attempt.updateOne({ _id: a.attemptId }, { aiAnalysis: { status: "ready", ...toLegacy(n.result, n.engine), generatedAt: new Date() } });
-    await notify(a.userId, "analysis_ready", { title: "Your result analysis is ready", href: `/results/${a.attemptId}` }, String(a.attemptId));
+    await notify(a.userId, "analysis_ready", { title: "Analisis hasil tes Anda sudah siap", href: `/results/${a.attemptId}` }, String(a.attemptId));
   }
 }
 
@@ -177,7 +177,7 @@ export async function retryFallbackAnalyses() {
 export async function buildCounselorContext(userId: Types.ObjectId | string): Promise<CounselorContext> {
   await connectDB();
   const [user, attempts, threads, reg, plan, topics] = await Promise.all([
-    User.findById(userId).select("name targetScore goal").lean(),
+    User.findById(userId).select("targetScore goal").lean(),
     // Hasil yang masih ditahan (institusi/jadwal rilis) tidak boleh sampai ke AI Counselor.
     Attempt.find({ userId, status: "submitted", ...releasedFilter() }).sort({ finishedAt: -1 }).limit(5).lean(),
     CounselorThread.find({ userId }).select("actionPlan").lean(),
@@ -190,7 +190,7 @@ export async function buildCounselorContext(userId: Types.ObjectId | string): Pr
   const latest = await Analysis.findOne({ userId, status: "ready" }).sort({ createdAt: -1 }).select("narrative").lean();
   const narrative = (latest?.narrative as { summary?: string } | undefined)?.summary;
   return {
-    name: user?.name ?? null, targetScore: user?.targetScore ?? null, goal: user?.goal ?? null, examDate: session?.date ? session.date.toISOString().slice(0, 10) : null,
+    targetScore: user?.targetScore ?? null, goal: user?.goal ?? null, examDate: session?.date ? session.date.toISOString().slice(0, 10) : null,
     attempts: attempts.map((a) => ({ kind: a.kind ?? "", date: (a.finishedAt ?? a.startedAt).toISOString().slice(0, 10), scoreEst: a.scoreEst ?? 0, sections: a.sectionScores.map((s) => ({ section: s.section ?? "", scaled: s.scaled ?? 0 })) })),
     weaknesses: topics.map((t) => `${t.topic} (${Math.round(t.score)}%)`),
     // Rencana resmi (sistem/coach) adalah sumber tunggal; AI hanya mengusulkan, tidak mengubahnya (MTS §17).

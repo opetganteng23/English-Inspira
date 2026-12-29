@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { QueryFilter } from "mongoose";
-import { getCurrentUser } from "./auth";
+import { getSignedInUser } from "./auth";
 import type { Role, UserDoc } from "@/models/User";
 
 /** Peran staf pusat. admin: semua; academic_admin: konten dan tes (tanpa pengguna, parameter, pengaturan, audit); content_editor: hanya menulis soal dan audio sampai status review. */
@@ -18,9 +18,11 @@ export class HttpError extends Error {
  * Panggil di awal setiap handler terproteksi.
  * Akun berstatus "invited" (belum menyetujui penggunaan data) ditolak kecuali allowInvited.
  */
-export async function requireRole(roles: Role[], opts: { allowInvited?: boolean } = {}) {
-  const user = await getCurrentUser();
+export async function requireRole(roles: Role[], opts: { allowInvited?: boolean; allowEnded?: boolean } = {}) {
+  const user = await getSignedInUser();
   if (!user) throw new HttpError(401, "Not signed in");
+  // Masa akses berakhir (A-21): hanya API yang menyatakan allowEnded yang tetap melayani.
+  if (user.accessEnded && !opts.allowEnded) throw new HttpError(403, "Your access has ended. Contact your institution.", "access_ended");
   if (!roles.includes(user.role)) throw new HttpError(403, "No access");
   if (user.status === "invited" && !opts.allowInvited) throw new HttpError(403, "Complete the data consent first", "consent_required");
   return user;

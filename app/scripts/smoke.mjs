@@ -26,7 +26,7 @@ async function otpFor(email) {
   for (let i = 0; i < 25; i++) {
     await sleep(300);
     const log = logText();
-    const all = [...log.matchAll(/to=(\S+)\nsubject=(\d{6}) is your English Inspira sign-in code/g)].filter((m) => m[1] === email);
+    const all = [...log.matchAll(/to=(\S+)\nsubject=(\d{6}) (?:is your English Inspira AI sign-in code|adalah kode masuk)/g)].filter((m) => m[1] === email);
     if (all.length) return all[all.length - 1][2];
   }
   return null;
@@ -510,7 +510,7 @@ const csv = (rows) => { const f = new FormData(); f.append("file", new Blob([row
   r = await req(admin, `/api/admin/institutions/${iA}`, { method: "PATCH", json: { name: "Kampus Uji", code: "KUJI", seats: 3, status: "active", contractStart: new Date(Date.now() - 20 * 86400000).toISOString(), contractEnd: new Date(Date.now() - 86400000).toISOString() } });
   ok(r.status === 200, "kontrak diubah ke masa lalu");
   r = await req(p1, "/api/home"); ok(r.status === 401 || r.status === 403, "peserta lama langsung kehilangan akses", String(r.status));
-  const otpCount = () => (logText().match(/to=p2@test\.local\nsubject=\d{6} is your/g) ?? []).length;
+  const otpCount = () => (logText().match(/to=p2@test\.local\nsubject=\d{6} (?:is your|adalah)/g) ?? []).length;
   const beforeOtp = otpCount();
   await req(null, "/api/auth/request-otp", { method: "POST", json: { email: "p2@test.local" } }); await sleep(1500);
   ok(otpCount() === beforeOtp, "OTP tidak dikirim ke peserta yang aksesnya berakhir", `${beforeOtp} -> ${otpCount()}`);
@@ -541,7 +541,7 @@ const csv = (rows) => { const f = new FormData(); f.append("file", new Blob([row
     const mailCode = async (email, kind) => {
       for (let i = 0; i < 25; i++) {
         await sleep(300);
-        const all = [...logText().matchAll(new RegExp(`to=(\\S+)\\nsubject=(\\d{6}) is your English Inspira ${kind} code`, "g"))].filter((m) => m[1] === email);
+        const all = [...logText().matchAll(new RegExp(`to=(\\S+)\\nsubject=(\\d{6}) adalah kode ${{ verification: "verifikasi", "sign-in": "masuk" }[kind] ?? kind}`, "g"))].filter((m) => m[1] === email);
         if (all.length) return all[all.length - 1][2];
       }
       return null;
@@ -549,7 +549,7 @@ const csv = (rows) => { const f = new FormData(); f.append("file", new Blob([row
     const resetToken = async (email) => {
       for (let i = 0; i < 25; i++) {
         await sleep(300);
-        const log = logText(); const at = log.lastIndexOf(`to=${email}\nsubject=Reset your English Inspira password`);
+        const log = logText(); const at = log.lastIndexOf(`to=${email}\nsubject=Atur ulang kata sandi`);
         const m = at >= 0 ? log.slice(at, at + 2000).match(/reset-password\?token=([0-9a-f]{64})/) : null;
         if (m) return m[1];
       }

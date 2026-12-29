@@ -4,7 +4,7 @@ import { z } from "zod";
 import { connectDB } from "@/lib/db";
 import { User } from "@/models/User";
 import { createSession } from "@/lib/auth";
-import { hasActiveEnrollment, accessDeniedMessage } from "@/lib/access";
+import { maySignIn, accessDeniedMessage } from "@/lib/access";
 import { limit, clientIp } from "@/lib/ratelimit";
 import { handleError, HttpError } from "@/lib/rbac";
 import { checkPassword } from "@/lib/password";
@@ -27,7 +27,7 @@ export async function POST(req: Request) {
     if (!(await checkPassword(body.password, user?.passwordHash)) || !user) throw new HttpError(400, WRONG);
     if (body.adminOnly && !isCentralStaff(user.role)) throw new HttpError(403, "This sign-in page is for admins only. Use the regular sign-in page.");
     if (user.status === "disabled") throw new HttpError(403, "Account deactivated");
-    if (!isCentralStaff(user.role) && !(await hasActiveEnrollment(user._id))) throw new HttpError(403, await accessDeniedMessage(user._id));
+    if (!isCentralStaff(user.role) && !(await maySignIn(user))) throw new HttpError(403, await accessDeniedMessage(user._id));
     user.lastLoginAt = new Date();
     await user.save();
     await createSession(String(user._id), user.role);

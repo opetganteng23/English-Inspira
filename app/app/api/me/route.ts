@@ -5,7 +5,7 @@ import { z } from "zod";
 import { connectDB } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { handleError, HttpError } from "@/lib/rbac";
-import { composeName, splitName } from "@/lib/person-name";
+import { composeName, phoneSchema, splitName } from "@/lib/person-name";
 import { User } from "@/models/User";
 import { Institution } from "@/models/Institution";
 import { Level } from "@/models/Config";
@@ -40,11 +40,11 @@ export async function GET() {
 }
 
 const patch = z.object({
-  givenName: z.string().trim().min(1).max(60).optional(),
-  surname: z.string().trim().min(1).max(60).optional(),
+  givenName: z.string().trim().min(1, "Enter your given name").max(60).optional(),
+  surname: z.string().trim().max(60).optional(),
   emailPrefs: z.object({ reminders: z.boolean().optional(), progress: z.boolean().optional() }).optional(),
   avatarAssetId: z.string().regex(/^[0-9a-f]{24}$/).nullable().optional(),
-  phone: z.string().trim().regex(/^[0-9+\-\s]{8,20}$/, "Invalid phone number").optional(),
+  phone: phoneSchema.or(z.literal("")).optional(),
   education: z.enum(["sma", "d3", "s1", "s2"]).optional(),
   targetScore: z.union([z.literal(450), z.literal(500), z.literal(550), z.literal(600)]).optional(),
   goal: z.enum(["graduation", "scholarship", "career", "other"]).optional(),

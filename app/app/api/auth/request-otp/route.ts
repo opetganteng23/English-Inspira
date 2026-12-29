@@ -6,7 +6,7 @@ import { z } from "zod";
 import { connectDB } from "@/lib/db";
 import { User } from "@/models/User";
 import { issueCode } from "@/lib/otp-code";
-import { hasActiveEnrollment } from "@/lib/access";
+import { maySignIn } from "@/lib/access";
 import { limit, clientIp } from "@/lib/ratelimit";
 import { handleError } from "@/lib/rbac";
 
@@ -27,7 +27,7 @@ export async function POST(req: Request) {
 
     const user = await User.findOne({ email }).lean();
     const eligible = user
-      ? user.status !== "disabled" && (isCentralStaff(user.role) || (await hasActiveEnrollment(user._id)))
+      ? user.status !== "disabled" && (isCentralStaff(user.role) || (await maySignIn(user)))
       : adminBootstrap().includes(email); // admin pertama dari ADMIN_EMAILS
 
     if (eligible) await issueCode(email, "otp");

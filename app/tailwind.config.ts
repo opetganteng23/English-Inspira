@@ -15,6 +15,13 @@ const config: Config = {
         canvas: "#F5F7FA",
         cloud: "#F8FAFD", // cloud white: latar sidebar dan bilah atas
         mist: "#D3DEEE",
+        // Token sisi peserta (buku handoff, Tabel 4.1). Nilainya ditulis sekali di app/globals.css :root.
+        ei: {
+          navy: "var(--color-navy)", blue: "var(--color-blue)", gold: "var(--color-gold)", "gold-light": "var(--color-gold-light)",
+          cream: "var(--color-cream)", pale: "var(--color-pale)", track: "var(--color-track)", muted: "var(--color-muted)",
+          "on-navy": "var(--color-on-navy)", border: "var(--color-border)", input: "var(--color-input)", danger: "var(--color-danger)",
+          "danger-tint": "var(--color-danger-tint)", accent: "var(--color-accent)", sky: "var(--color-sky)", "blue-soft": "var(--color-blue-soft)",
+        },
       },
       fontFamily: {
         sans: ["var(--font-poppins)", "system-ui", "sans-serif"],

@@ -64,7 +64,8 @@ export const replySchema = z.object({
   actionPlan: z.array(z.object({ text: z.string().max(200), dueInDays: z.number().int().min(1).max(60).optional() })).max(6).optional(),
 });
 export type CounselorContext = {
-  name: string | null; targetScore: number | null; goal: string | null; examDate: string | null;
+  /** Tanpa nama, email, atau telepon: data pribadi tidak dikirim ke layanan AI (buku handoff 8.2). */
+  targetScore: number | null; goal: string | null; examDate: string | null;
   attempts: { kind: string; date: string; scoreEst: number; sections: { section: string; scaled: number }[] }[];
   weaknesses: string[]; openPlan: string[]; latestAnalysis?: string;
   /** Ada hasil tes yang masih ditahan: skornya tidak ada di data dan tidak boleh disebut/ditebak. */

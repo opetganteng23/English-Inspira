@@ -10,7 +10,7 @@ import { sha256 } from "@/lib/participants";
 import { hashPassword, passwordSchema } from "@/lib/password";
 import { verifyCaptcha } from "@/lib/captcha";
 import { createSession } from "@/lib/auth";
-import { hasActiveEnrollment, accessDeniedMessage } from "@/lib/access";
+import { maySignIn, accessDeniedMessage } from "@/lib/access";
 import { isCentralStaff } from "@/lib/role-home";
 import { zodMessage } from "@/lib/zod-message";
 import { audit } from "@/lib/audit";
@@ -50,7 +50,7 @@ export async function POST(req: Request) {
     const inv = await findInvite(b.token);
     const user = await User.findOne({ email: inv.email, deletedAt: { $exists: false } });
     if (!user || user.status === "disabled") throw new HttpError(404, INVALID);
-    if (!isCentralStaff(user.role) && !(await hasActiveEnrollment(user._id))) throw new HttpError(403, await accessDeniedMessage(user._id));
+    if (!isCentralStaff(user.role) && !(await maySignIn(user))) throw new HttpError(403, await accessDeniedMessage(user._id));
     await User.updateOne({ _id: user._id }, { $set: { passwordHash: await hashPassword(b.password), emailVerifiedAt: user.emailVerifiedAt ?? new Date(), lastLoginAt: new Date() } });
     await Invitation.updateOne({ _id: inv._id }, { status: "used" });
     await audit(user._id, "auth.invite_accepted", String(inv._id));
