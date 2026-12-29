@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { api } from "@/lib/client";
 import { useApi } from "@/lib/useApi";
@@ -26,7 +26,10 @@ export function PesanPeserta({ masuk }: { masuk: boolean }) {
 type T = { number: number; categoryKey: string; status: string; createdAt: string; messages: { from: "user" | "staff"; byName: string | null; body: string; at: string }[]; whatsapp: { number: string; afterMin: number } | null };
 export function SatuPesan({ id, masuk }: { id: string; masuk: boolean }) {
   const token = useSearchParams().get("t"), q = token ? `?t=${encodeURIComponent(token)}` : "";
-  const { data, error, reload } = useApi<T>(`/api/support/${id}${q}`);
+  const url = `/api/support/${id}${q}`;
+  const { data, error, reload, setData } = useApi<T>(url);
+  // Balasan admin muncul sendiri tanpa memuat ulang halaman.
+  useEffect(() => { const iv = setInterval(() => { if (!document.hidden) api<T>(url, { silent: true }).then(setData).catch(() => {}); }, 10_000); return () => clearInterval(iv); }, [url, setData]);
   const [teks, setTeks] = useState(""), [busy, setBusy] = useState(false), [err, setErr] = useState("");
   async function kirim(e: React.FormEvent) { e.preventDefault(); setBusy(true); setErr(""); try { await api(`/api/support/${id}${q}`, { json: { body: teks }, silent: true }); setTeks(""); await reload(); } catch (x) { setErr((x as Error).message); } finally { setBusy(false); } }
   if (!data) return error ? <Gagal teks={error} ulang={reload} /> : <Memuat teks="Memuat pesan Anda" />;
