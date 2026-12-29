@@ -76,3 +76,21 @@ it("berkas kalender memakai UTC dan berakhir paling lambat saat jendela ditutup"
   const t = buatIcs({ id: "a", title: "Tes awal, EPTA", opensAt: "2026-12-29T02:00:00Z", closesAt: "2026-12-29T03:00:00Z", minutes: 115 });
   expect(t).toContain("DTSTART:20261229T020000Z"); expect(t).toContain("DTEND:20261229T030000Z"); expect(t).toContain("SUMMARY:Tes awal\\, EPTA");
 });
+
+describe("keputusan OPET 30 Des 2026", () => {
+  it("tes resmi terbuka setelah satu simulasi, tanpa harus mencapai target", async () => {
+    const { PARAM_DEFAULTS } = await import("@/lib/config"), needsTarget = PARAM_DEFAULTS.program_rules.officialNeedsTarget;
+    expect(eligible({ lastSim: 400, target: 550, needsTarget, simDone: true })).toBe(true);
+    expect(eligible({ lastSim: null, target: 550, needsTarget, simDone: false })).toBe(false);
+  });
+  it("sertifikat berlaku 2 tahun dari tanggal tes, dihitung menurut WIB", async () => {
+    const { berlakuSampai, kedaluwarsa } = await import("@/lib/certificates");
+    const v = berlakuSampai(new Date("2026-12-29T18:00:00Z"), 2)!; // 30 Des 01.00 WIB
+    expect(v.toISOString()).toBe("2028-12-30T16:59:59.000Z");
+    expect(kedaluwarsa(v, new Date("2028-12-30T16:00:00Z"))).toBe(false);
+    expect(kedaluwarsa(v, new Date("2028-12-30T17:00:00Z"))).toBe(true);
+    expect(berlakuSampai(new Date("2028-02-29T03:00:00Z"), 2)!.toISOString()).toBe("2030-02-28T16:59:59.000Z");
+    expect(berlakuSampai(new Date(), 0)).toBeUndefined();
+    expect(kedaluwarsa(null)).toBe(false);
+  });
+});

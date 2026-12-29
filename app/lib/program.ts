@@ -108,7 +108,7 @@ export async function programFor(userId: Types.ObjectId | string, opts: { ended?
   if (!req && legacy) ost = legacy.score != null ? "result" : legacy.date && legacy.date > now ? "booked" : "sent";
   const finalRun = running.find((a) => a.kind === "final") ?? null;
   const official = {
-    status: ost, label: LABEL_RESMI[ost], gap: gapTo(last?.scoreEst, target), lastSim: last?.scoreEst ?? null,
+    status: ost, label: LABEL_RESMI[ost], needsTarget: rules.officialNeedsTarget, gap: gapTo(last?.scoreEst, target), lastSim: last?.scoreEst ?? null,
     opensAt: req?.opensAt ?? legacy?.date ?? null, closesAt: req?.closesAt ?? null, place: req?.place ?? legacy?.place ?? null, testId: req?.testId ? String(req.testId) : null, attemptId: finalRun ? String(finalRun._id) : null,
     when: req?.when ?? null, legacy: !req && !!legacy, retake: !!req?.retake, change: req?.change ? { when: req.change.when ?? "any", at: req.change.at ?? null } : null, askedAt: (req as { createdAt?: Date } | null)?.createdAt ?? null,
     canRetake: ost === "result" && !req && !!legacy ? false : ost === "result" && (!rules.officialNeedsTarget || !target || (last?.scoreEst ?? 0) >= target),

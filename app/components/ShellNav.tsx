@@ -36,6 +36,7 @@ export function ShellNav({
   useEffect(() => {
     try { const n = Number(sessionStorage.getItem("ei-hops") ?? "0") + 1; sessionStorage.setItem("ei-hops", String(n)); setHops(n); } catch { setHops(1); }
   }, [path]);
+  const chat = path === "/admin/support"; // halaman chat mengisi seluruh layar dan menggulir di dalam panelnya sendiri
   const home = all[0]?.href;
   const isSubpage = (!!best && path !== best.href && !best.also?.includes(path)) || (path !== home && hops > 1);
   const backTo = best && path !== best.href ? best.href : home ?? "/";
@@ -143,8 +144,8 @@ export function ShellNav({
             {search && <div className="ml-auto w-full max-w-md"><GlobalSearch /></div>}
           </div>
         )}
-        {search && <div className="border-b border-line bg-white px-3 py-2 md:hidden"><GlobalSearch /></div>}
-        {isSubpage && (
+        {search && !chat && <div className="border-b border-line bg-white px-3 py-2 md:hidden"><GlobalSearch /></div>}
+        {isSubpage && !chat && (
           <div className="flex items-center gap-1 border-b border-line bg-white px-3 py-2 text-sm font-semibold text-ink md:hidden">
             <button type="button" onClick={() => (window.history.length > 1 ? router.back() : router.push(backTo))}
               className="flex min-h-[44px] items-center gap-1 rounded-lg px-1.5 hover:bg-canvas">
@@ -153,7 +154,7 @@ export function ShellNav({
             </button>
           </div>
         )}
-        <main className="w-full min-w-0 flex-1 p-4 pb-20 sm:p-5 sm:pb-20 lg:p-6 lg:pb-20 xl:px-8 2xl:px-10">{children}</main>
+        <main className={chat ? "flex min-h-[320px] w-full min-w-0 flex-1 basis-0 flex-col" : "w-full min-w-0 flex-1 p-4 pb-20 sm:p-5 sm:pb-20 lg:p-6 lg:pb-20 xl:px-8 2xl:px-10"}>{children}</main>
         {["participant", "coach", "inst_admin"].includes(user.role) && <HelpButton role={user.role} />}
       </div>
     </div>

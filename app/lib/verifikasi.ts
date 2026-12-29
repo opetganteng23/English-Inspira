@@ -1,7 +1,8 @@
 import { cache } from "react";
 import { connectDB } from "./db";
 import { maskName } from "./crypto";
-import { CERT_NUMBER } from "./certificates";
+import { CERT_NUMBER, kedaluwarsa } from "./certificates";
+import { programRules } from "./config";
 import { Certificate } from "@/models/Itp";
 import { User } from "@/models/User";
 
@@ -13,5 +14,5 @@ export const cekSertifikat = cache(async (number: string) => {
   if (!c) return null;
   const d = (c.data ?? {}) as { name?: string; testDate?: Date | string; finishedAt?: Date | string; scores?: { total?: number } };
   const nama = d.name ?? (await User.findById(c.userId).select("name").lean())?.name ?? "", resmi = c.type === "itp";
-  return { resmi, nomor: c.number, nama: resmi ? nama || "-" : nama ? maskName(nama) : "-", skor: c.showScore === false ? null : d.scores?.total ?? null, tanggal: d.testDate ?? d.finishedAt ?? c.issuedAt };
+  return { resmi, nomor: c.number, nama: resmi ? nama || "-" : nama ? maskName(nama) : "-", skor: c.showScore === false ? null : d.scores?.total ?? null, tanggal: d.testDate ?? d.finishedAt ?? c.issuedAt, penerbit: resmi ? c.issuer || (await programRules()).certificateIssuer || "English Inspira" : null, berlaku: c.validUntil ?? null, habis: kedaluwarsa(c.validUntil) };
 });

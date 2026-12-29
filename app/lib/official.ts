@@ -32,7 +32,7 @@ export function deriveOfficial(req: Req | null, x: { lastSim: number | null; tar
   }
   return eligible(x) ? "ready" : "locked";
 }
-/** A-16: skor simulasi terakhir mencapai target yang tersimpan sekarang. */
+/** Satu simulasi selesai. Bila `officialNeedsTarget` menyala, skornya juga harus mencapai target yang tersimpan sekarang (A-16; dimatikan OPET 30 Des 2026). */
 export function eligible(x: { lastSim: number | null; target: number | null; needsTarget: boolean; simDone: boolean }) {
   if (!x.simDone || x.lastSim == null) return false;
   return !x.needsTarget || x.target == null || x.lastSim >= x.target;
@@ -68,7 +68,7 @@ export async function requestOfficial(userId: Types.ObjectId, b: { nameConfirmed
   const retake = st === "result", missed = st === "missed";
   if (!retake && !missed && st !== "ready" && st !== "locked") throw new HttpError(409, "Permintaan Anda sebelumnya masih berjalan. Lihat statusnya di halaman Tes resmi.");
   if (!missed && !eligible(elig)) {
-    if (!sim) throw new HttpError(403, "Selesaikan satu simulasi dulu. Tes resmi terbuka saat skor simulasi mencapai target Anda.");
+    if (!sim) throw new HttpError(403, `Selesaikan satu simulasi dulu. Tes resmi terbuka ${rules.officialNeedsTarget ? "saat skor simulasi mencapai target Anda" : "setelah itu"}.`);
     throw new HttpError(403, `Skor simulasi terakhir Anda ${sim.scoreEst}, tinggal ${Math.max(1, (user.targetScore ?? 0) - (sim.scoreEst ?? 0))} poin lagi menuju ${user.targetScore}.`);
   }
   if (!b.nameConfirmed) throw new HttpError(400, "Periksa nama Anda dulu, lalu centang kotak ini.");

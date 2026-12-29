@@ -11,7 +11,7 @@ const LAPTOP = <p className="text-[15px] text-ei-on-navy">Simulasi hanya bisa di
 
 function Bedanya({ p }: { p: ProgramJson }) {
   const t = p.simulation.test ?? STANDAR;
-  const isi: [string, string][] = [["Latihan", "3 soal per sesi, tanpa timer. Pembahasan langsung muncul."], ["Simulasi", `${t.questions} soal dengan timer, seperti tes resmi. Anda mendapat perkiraan skor dan bisa mengulang.`], ["Tes resmi", "Satu-satunya yang menghasilkan skor resmi EPTA. Terbuka saat skor simulasi mencapai target."]];
+  const isi: [string, string][] = [["Latihan", "3 soal per sesi, tanpa timer. Pembahasan langsung muncul."], ["Simulasi", `${t.questions} soal dengan timer, seperti tes resmi. Anda mendapat perkiraan skor dan bisa mengulang.`], ["Tes resmi", `Satu-satunya yang menghasilkan skor resmi EPTA. Terbuka ${p.official.needsTarget ? "saat skor simulasi mencapai target" : "setelah satu simulasi selesai"}.`]];
   return <section><h2 className="ei-h2 mb-1">Apa bedanya?</h2><dl>{isi.map(([a, b]) => <div key={a} className="grid gap-1 border-b border-ei-border py-3.5 sm:grid-cols-[150px_1fr]"><dt className="font-semibold">{a}</dt><dd>{b}</dd></div>)}</dl></section>;
 }
 
@@ -45,7 +45,7 @@ export function HalamanSimulasi({ p }: { p: ProgramJson }) {
       <Hero at={2 + (p.target ? Math.max(0, Math.min(1, (last.score - 310) / (p.target - 310))) : 0.5)} tag={`${last.label} selesai`} title={<span className="ei-num text-[56px] font-extrabold leading-none text-ei-gold-light">{last.score}</span>}
         text={<>{d == null ? "perkiraan skor" : d > 0 ? `perkiraan skor, naik ${d} poin dari ${dariMana}` : d < 0 ? `perkiraan skor, turun ${-d} poin dari ${dariMana}` : `perkiraan skor, sama dengan ${dariMana}`}
           <span className="mt-2 block font-display text-2xl font-bold text-white">{!p.target ? "Pilih target untuk melihat jaraknya" : capai ? `Target ${teksTarget(p.target)} tercapai!` : `${p.target - last.score} poin lagi menuju ${teksTarget(p.target)}`}</span>
-          <span className="mt-1 block">{capai ? "Anda siap meminta jadwal tes resmi." : lemah ? `Kuatkan ${namaBagian(lemah)} dulu, lalu ukur lagi.` : ""}</span></>}>
+          <span className="mt-1 block">{capai ? "Anda siap meminta jadwal tes resmi." : lemah ? `Kuatkan ${namaBagian(lemah)} dulu, lalu ukur lagi.${p.official.status === "ready" ? " Bila sudah siap, Anda juga boleh langsung meminta tes resmi." : ""}` : ""}</span></>}>
         <Actions>{resmi ? <Link href="/itp" className="ei-btn-gold">{p.official.status === "ready" ? "Minta jadwal tes resmi" : "Buka Tes resmi"}</Link> : !p.target ? <Link href="/profile" className="ei-btn-gold">Pilih target</Link> : <Link href="/latihan" className="ei-btn-gold">Latihan {namaBagian(lemah)}</Link>}{lagi}</Actions>
         {lagi ? LAPTOP : s.limited && <p className="text-[15px] text-ei-on-navy">{kosong}</p>}
       </Hero>

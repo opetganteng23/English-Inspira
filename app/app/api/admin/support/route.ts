@@ -27,12 +27,19 @@ export async function GET(req: Request) {
     ]);
     const open = { cs: 0, tech: 0, new: 0 };
     for (const c of counts) { open[c._id.team as "cs" | "tech"] += c.n; if (c._id.status === "new") open.new += c.n; }
+    const rows = list.map((t) => {
+      const last = t.messages[t.messages.length - 1], staff = t.messages.map((m) => m.from).lastIndexOf("staff");
+      return {
+        id: String(t._id), number: t.number, name: t.name, email: t.email, category: CATEGORY[t.category]?.label ?? t.category, team: t.team, status: t.status, urgent: !!t.urgent,
+        preview: last?.body.slice(0, 120) ?? "", previewFrom: last?.from ?? "user", lastAt: last?.at ?? t.updatedAt,
+        // Pesan pengirim sesudah balasan staf terakhir: angka "belum dibalas" di daftar.
+        unread: t.status === "resolved" ? 0 : t.messages.slice(staff + 1).filter((m) => m.from === "user").length,
+      };
+    });
+    rows.sort((a, b) => Number(b.urgent) - Number(a.urgent) || +new Date(b.lastAt!) - +new Date(a.lastAt!));
     return NextResponse.json({
       open,
-      tickets: list.map((t) => ({
-        id: String(t._id), number: t.number, name: t.name, email: t.email, category: CATEGORY[t.category]?.label ?? t.category, team: t.team, status: t.status, urgent: !!t.urgent,
-        preview: t.messages[t.messages.length - 1]?.body.slice(0, 120) ?? "", needsReply: !t.lastStaffAt || (!!t.lastUserAt && t.lastUserAt > t.lastStaffAt), updatedAt: t.updatedAt, createdAt: t.createdAt,
-      })),
+      tickets: rows,
     });
   } catch (e) {
     return handleError(e);

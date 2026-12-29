@@ -47,6 +47,7 @@ const certificateSchema = new Schema(
     officialRequestId: { type: Schema.Types.ObjectId, ref: "OfficialRequest" },
     showScore: { type: Boolean, default: true }, // pilihan pemilik: skor tampil di halaman verifikasi dan teks berbagi (L-14)
     issuedAt: { type: Date, default: Date.now },
+    issuer: String, validUntil: Date, // K-06: ditetapkan saat terbit, jadi perubahan aturan tidak mengubah sertifikat lama; tanpa validUntil = tanpa batas
     // Berkas sertifikat TOEFL resmi dari pihak ketiga (PDF/JPG/PNG), disimpan di GridFS bucket `certfiles`.
     officialFile: { type: new Schema({ fileId: Schema.Types.ObjectId, name: String, mime: String, size: Number, uploadedAt: Date, uploadedBy: Schema.Types.ObjectId }, { _id: false }), default: undefined },
   },

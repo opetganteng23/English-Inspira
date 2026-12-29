@@ -31,7 +31,7 @@ async function context(userId: unknown, email: string) {
   };
 }
 
-export async function GET(_req: Request, { params }: { params: { id: string } }) {
+export async function GET(req: Request, { params }: { params: { id: string } }) {
   try {
     await requireRole(["admin"]);
     if (!isValidObjectId(params.id)) throw new HttpError(404, "Ticket not found");
@@ -42,7 +42,8 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
       id: String(t._id), number: t.number, name: t.name, email: t.email, category: CATEGORY[t.category]?.label ?? t.category, team: t.team, status: t.status, urgent: !!t.urgent,
       page: t.page ?? null, userAgent: t.userAgent ?? null, createdAt: t.createdAt, signedIn: !!t.userId,
       messages: t.messages.map((m) => ({ from: m.from, byName: m.byName ?? null, body: m.body, at: m.at })),
-      context: await context(t.userId, t.email),
+      // lite: penyegaran berkala percakapan yang sedang terbuka, tanpa membaca ulang profil dan jadwal.
+      ...(new URL(req.url).searchParams.has("lite") ? {} : { context: await context(t.userId, t.email) }),
     });
   } catch (e) {
     return handleError(e);
