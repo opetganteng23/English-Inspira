@@ -50,7 +50,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     thread.messages.push({ role: "assistant", content: result.reply, at: new Date(), mock, tip: result.tip, link: result.link } as never);
     // Usulan rencana disimpan terpisah; rencana yang berjalan tidak berubah sebelum peserta setuju.
     const plan = result.planProposal && ctx.attempts.length ? await proposePlan(user._id, result.planProposal) : null;
-    if (thread.title === "New conversation") thread.title = content.slice(0, 40);
+    if ((thread.title === "Percakapan baru" || thread.title === "New conversation")) thread.title = content.slice(0, 40);
     await thread.save();
     return NextResponse.json({
       reply: result.reply, tip: result.tip ?? null, link: result.link ?? null, mock, plan,

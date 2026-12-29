@@ -9,7 +9,7 @@ import { User } from "@/models/User";
 
 export const dynamic = "force-dynamic";
 
-/** Verifikasi publik (tujuan QR). Hanya data minimum: nama disamarkan, tanpa NIK/kontak. */
+/** Verifikasi publik (tujuan QR). Hanya data minimum tanpa NIK/kontak. Nama lengkap tampil untuk sertifikat resmi; nama di laporan latihan tetap disamarkan. Skor mengikuti pilihan pemiliknya. */
 export async function GET(req: Request, { params }: { params: { number: string } }) {
   try {
     await limit("verifyIp", clientIp(req));
@@ -20,7 +20,7 @@ export async function GET(req: Request, { params }: { params: { number: string }
     const d = (c.data ?? {}) as { name?: string; scores?: { total?: number } };
     const name = d.name ?? (await User.findById(c.userId).select("name").lean())?.name ?? "";
     return NextResponse.json({
-      valid: true, type: c.type, number: c.number, issuedAt: c.issuedAt, holder: name ? maskName(name) : null, total: d.scores?.total ?? null,
+      valid: true, type: c.type, number: c.number, issuedAt: c.issuedAt, holder: name ? (c.type === "itp" ? name : maskName(name)) : null, total: c.showScore === false ? null : d.scores?.total ?? null,
       official: c.type === "itp", note: c.type === "itp" ? "Official score from the test organizer." : "A practice report from a simulation test, not an official certificate.",
     });
   } catch (e) {

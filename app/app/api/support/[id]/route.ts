@@ -32,7 +32,7 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
     const waiting = t.urgent && !t.lastStaffAt && t.status !== "resolved" && Date.now() - +t.createdAt! > WA_AFTER_MIN * 60_000;
     const wa = waiting ? (await getSetting("general", GENERAL_DEFAULTS)).supportWhatsapp || null : null;
     return NextResponse.json({
-      id: String(t._id), number: t.number, category: CATEGORY[t.category]?.label ?? t.category, status: t.status, statusLabel: STATUS_LABEL[t.status], urgent: !!t.urgent,
+      id: String(t._id), number: t.number, categoryKey: t.category, category: CATEGORY[t.category]?.label ?? t.category, status: t.status, statusLabel: STATUS_LABEL[t.status], urgent: !!t.urgent,
       name: t.name, email: t.email, createdAt: t.createdAt,
       messages: t.messages.filter((m) => m.from !== "system").map((m) => ({ from: m.from, byName: m.from === "staff" ? m.byName || "Support" : m.byName, body: m.body, at: m.at })),
       whatsapp: wa ? { number: wa.replace(/\D/g, "").replace(/^0/, "62"), afterMin: WA_AFTER_MIN } : null,

@@ -1,7 +1,8 @@
 import { toast } from "@/components/Feedback";
 import { halamanPeserta, pesan } from "./pesan";
 
-const diPeserta = () => typeof window !== "undefined" && halamanPeserta(window.location.pathname);
+// /support dipakai peserta (Indonesia) dan staf (Inggris) di alamat yang sama; penandanya atribut lang pada halamannya.
+const diPeserta = () => typeof window !== "undefined" && halamanPeserta(window.location.pathname) && (!window.location.pathname.startsWith("/support") || !!document.querySelector('[lang="id"]'));
 
 // Permintaan latar (jawaban tes, progres, waktu aktif, obrolan, pratinjau) tidak memunculkan notifikasi "Saved".
 const QUIET = /\/api\/(auth|attempts|program|practice|official|analitik|learning|events|notifications|counselor|me\/ui-prefs|tests\/[^/]+\/start|units\/[^/]+\/quiz)|\/progress|[?&]dry=1|\/preview|\/generate|\/pick/;

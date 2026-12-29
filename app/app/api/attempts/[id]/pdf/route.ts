@@ -34,6 +34,12 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
     if (attempt.status !== "submitted") throw new HttpError(409, "The test is not finished yet");
     if (user.role === "participant" && !exemptFromDelay(user) && !isReleased(attempt)) return NextResponse.json({ error: "Your results are not released yet.", availableAt: attempt.releaseAt }, { status: 423 });
     if (user.role === "participant") await ensureReleased(attempt);
+    if (user.role === "participant") {
+      const [{ hasilPeserta }, { laporanPdf }, { ensurePlan, planView, latestScored }] = await Promise.all([import("@/lib/hasil"), import("@/lib/laporan-pdf"), import("@/lib/practice")]);
+      const h = await hasilPeserta(attempt.toObject()), latest = await latestScored(user._id);
+      const plan = String(latest?._id) === h.id ? planView(await ensurePlan(user._id, latest)) : null; // rencana hanya di laporan terbaru
+      return new Response(new Uint8Array(await laporanPdf(h, plan?.sessions)), { headers: { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="laporan-${h.kind === "sim" ? "simulasi" : h.kind === "final" ? "tes-resmi" : "tes"}-epta.pdf"`, "Cache-Control": "private, no-store" } });
+    }
     await connectDB();
     const owner = await User.findById(attempt.userId).select("name email targetScore").lean();
     let r = await cachedAttemptResult(attempt, test);

@@ -3,6 +3,7 @@ import { connectDB } from "@/lib/db";
 import { requireRole, handleError, HttpError } from "@/lib/rbac";
 import { certificatePdf } from "@/lib/pdf";
 import { Certificate } from "@/models/Itp";
+import { logEvent } from "@/lib/peristiwa";
 import { User } from "@/models/User";
 
 export const dynamic = "force-dynamic";
@@ -15,13 +16,14 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
     const c = await Certificate.findById(params.id).lean();
     if (!c || (String(c.userId) !== String(user._id) && user.role !== "admin")) throw new HttpError(404, "Document not found");
     const owner = await User.findById(c.userId).select("name email").lean();
-    const d = (c.data ?? {}) as { name?: string; testName?: string; scores?: { listening?: number; structure?: number; reading?: number; total?: number } };
+    const d = (c.data ?? {}) as { name?: string; testName?: string; testDate?: Date; scores?: { listening?: number; structure?: number; reading?: number; total?: number } };
     const origin = process.env.APP_URL ?? new URL(req.url).origin;
+    if (c.type === "itp") void logEvent(user, "certificate_downloaded");
     const pdf = await certificatePdf({
       type: c.type, number: c.number, issuedAt: c.issuedAt, name: d.name ?? owner?.name ?? owner?.email ?? "-", verifyUrl: `${origin}/verify/${c.number}`,
-      scores: d.scores ?? {}, title: d.testName,
+      scores: d.scores ?? {}, title: d.testName, testDate: d.testDate,
     });
-    return new Response(new Uint8Array(pdf), { headers: { "Content-Type": "application/pdf", "Content-Disposition": `inline; filename="${c.number}.pdf"`, "Cache-Control": "private, no-store" } });
+    return new Response(new Uint8Array(pdf), { headers: { "Content-Type": "application/pdf", "Content-Disposition": `${new URL(req.url).searchParams.get("download") ? "attachment" : "inline"}; filename="${c.number}.pdf"`, "Cache-Control": "private, no-store" } });
   } catch (e) {
     return handleError(e);
   }

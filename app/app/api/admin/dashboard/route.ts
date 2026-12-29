@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { OfficialRequest } from "@/models/Official";
 import { connectDB } from "@/lib/db";
 import { requireRole, handleError, ACADEMIC_ROLES } from "@/lib/rbac";
 import { getLevels } from "@/lib/config";
@@ -27,7 +28,7 @@ export async function GET(req: Request) {
       { $match: { kind: "placement", status: "submitted", releasedAt: { $exists: false }, releaseAt: { $exists: true }, userId: { $nin: qa } } },
       { $sort: { finishedAt: -1 } }, { $group: { _id: "$userId", score: { $first: "$scoreEst" } } },
     ]);
-    const [levels, insts, byStatus, byLevel, tests, placements, activeUsers, docsPending, pastUnscored, needReview, mailFailed, mailQueued, upcoming, expiring, aiAgg, aiFailed] = await Promise.all([
+    const [levels, insts, byStatus, byLevel, tests, placements, activeUsers, docsPending, pastUnscored, needReview, mailFailed, mailQueued, upcoming, expiring, aiAgg, aiFailed, resmi] = await Promise.all([
       getLevels(),
       Institution.countDocuments({ status: "active" }),
       User.aggregate([{ $match: { role: "participant", qaTester: { $ne: true } } }, { $group: { _id: "$status", n: { $sum: 1 } } }]),
@@ -44,6 +45,7 @@ export async function GET(req: Request) {
       Institution.find({ status: "active", contractEnd: { $gte: now, $lte: new Date(+now + 30 * 86_400_000) } }).select("name contractEnd").lean(),
       Analysis.aggregate([{ $match: { createdAt: { $gte: since }, status: "ready" } }, { $group: { _id: "$engine", n: { $sum: 1 }, tin: { $sum: "$tokensIn" }, tout: { $sum: "$tokensOut" } } }]),
       Analysis.countDocuments({ status: "failed" }),
+      OfficialRequest.find({ status: { $in: ["asked", "booked", "sent"] } }).select("status change").lean(),
     ]);
     const st = (k: string) => byStatus.find((x) => x._id === k)?.n ?? 0;
     const total = st("invited") + st("active") + st("disabled");
@@ -58,6 +60,8 @@ export async function GET(req: Request) {
         { label: "Invitations not accepted yet (status invited)", n: st("invited"), href: "/admin/participants?status=invited" },
         { label: "Emails failed to send", n: mailFailed, href: "/admin/settings" },
         ...((await getFeatures()).aiCounselor ? [{ label: "Counselor conversations need review", n: needReview, href: "/admin/ai-counselor" }] : []),
+        { label: "Official test requests waiting for a schedule", n: resmi.filter((r) => r.status === "asked" || (r.status === "booked" && r.change)).length, href: "/admin/official-requests" },
+        { label: "Official test scores to publish", n: resmi.filter((r) => r.status === "sent").length, href: "/admin/official-requests" },
         { label: "Official test documents awaiting verification", n: docsPending, href: "/admin/itp-schedule" },
         { label: "Official test scores not entered (past sessions)", n: unscored, href: "/admin/itp-schedule" },
         { label: "Institution contracts ending within 30 days", n: expiring.length, href: "/admin/institutions" },

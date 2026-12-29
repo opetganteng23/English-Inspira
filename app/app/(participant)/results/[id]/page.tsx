@@ -1,5 +1,3 @@
-import { ResultReport } from "@/components/ResultReport";
+import { HasilSatu } from "@/components/ei/HasilTes";
 
-export default function Hasil({ params }: { params: { id: string } }) {
-  return <ResultReport attemptId={params.id} />;
-}
+export default function Halaman({ params }: { params: { id: string } }) { return <HasilSatu id={params.id} />; }

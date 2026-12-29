@@ -110,7 +110,7 @@ export async function programFor(userId: Types.ObjectId | string, opts: { ended?
   const official = {
     status: ost, label: LABEL_RESMI[ost], gap: gapTo(last?.scoreEst, target), lastSim: last?.scoreEst ?? null,
     opensAt: req?.opensAt ?? legacy?.date ?? null, closesAt: req?.closesAt ?? null, place: req?.place ?? legacy?.place ?? null, testId: req?.testId ? String(req.testId) : null, attemptId: finalRun ? String(finalRun._id) : null,
-    when: req?.when ?? null, retake: !!req?.retake, change: req?.change ? { when: req.change.when ?? "any", at: req.change.at ?? null } : null, askedAt: (req as { createdAt?: Date } | null)?.createdAt ?? null,
+    when: req?.when ?? null, legacy: !req && !!legacy, retake: !!req?.retake, change: req?.change ? { when: req.change.when ?? "any", at: req.change.at ?? null } : null, askedAt: (req as { createdAt?: Date } | null)?.createdAt ?? null,
     canRetake: ost === "result" && !req && !!legacy ? false : ost === "result" && (!rules.officialNeedsTarget || !target || (last?.scoreEst ?? 0) >= target),
     score: req?.score?.total ? { total: req.score.total, listening: req.score.listening ?? 0, structure: req.score.structure ?? 0, reading: req.score.reading ?? 0 } : legacy?.score != null ? { total: legacy.score, listening: legacy.scores?.listening ?? 0, structure: legacy.scores?.structure ?? 0, reading: legacy.scores?.reading ?? 0 } : null,
   };
@@ -122,7 +122,7 @@ export async function programFor(userId: Types.ObjectId | string, opts: { ended?
   return {
     now, status: d.status, label: LABEL_STATUS[d.status], paused: d.paused, missed: d.missed, periodClosed: d.periodClosed,
     stage: stageOf({ status: d.status, simOpen: simulation.open, official: ost }),
-    name: u.name ?? "", firstName: u.givenName || (u.name ?? "").split(" ")[0] || "",
+    name: u.name ?? "", email: u.email, firstName: u.givenName || (u.name ?? "").split(" ")[0] || "",
     institution: inst ? { name: inst.name } : null,
     access: { ended: !!opts.ended, startsAt: enr?.startsAt ?? null, endsAt: enr?.expiresAt ?? null, daysLeft: enr?.expiresAt && !opts.ended ? sisaHari(enr.expiresAt, now) : null, askedAt: u.extensionAskedAt ?? null },
     target, goal: u.goal ?? null, education: u.education ?? null,

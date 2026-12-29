@@ -19,7 +19,7 @@ export async function GET() {
     const list = await Ticket.find({ $or: [{ userId: user._id }, { email: user.email.toLowerCase() }] }).sort({ updatedAt: -1 }).limit(50).select("number category status urgent messages updatedAt createdAt lastStaffAt lastUserAt").lean();
     return NextResponse.json({
       tickets: list.map((t) => ({
-        id: String(t._id), number: t.number, category: CATEGORY[t.category]?.label ?? t.category, status: t.status, statusLabel: STATUS_LABEL[t.status], urgent: !!t.urgent,
+        id: String(t._id), number: t.number, categoryKey: t.category, category: CATEGORY[t.category]?.label ?? t.category, status: t.status, statusLabel: STATUS_LABEL[t.status], urgent: !!t.urgent,
         preview: t.messages[t.messages.length - 1]?.body.slice(0, 140) ?? "", unread: !!t.lastStaffAt && (!t.lastUserAt || t.lastStaffAt > t.lastUserAt), updatedAt: t.updatedAt,
       })),
     });
