@@ -7,6 +7,7 @@ import { api, tgl } from "@/lib/client";
 import { askConfirm } from "@/components/Feedback";
 import { Modal } from "@/components/Modal";
 import { ErrorNote, Loading } from "@/components/Charts";
+import { IdentityChecks } from "@/components/IdentityChecks";
 
 type Sc = { listening?: number; structure?: number; reading?: number; total?: number };
 type R = { id: string; userId: string; name: string; email: string; institution: string | null; status: "asked" | "booked" | "sent" | "result"; retake: boolean; when: string | null; reason: string | null; simScore: number | null; target: number | null; askedAt: string | null; opensAt: string | null; closesAt: string | null; place: string | null; testId: string | null; testName: string | null; change: { when?: string; reason?: string } | null; started: boolean; score: Sc | null; certificate: string | null; computed: Sc | null };
@@ -56,6 +57,7 @@ export default function OfficialRequests() {
           </tbody>
         </table></div>
       )}
+      <IdentityChecks />
       {book && data && <Schedule r={book} tests={data.tests} onClose={() => setBook(null)} onSaved={() => { setBook(null); reload(); }} />}
       {pub && <Publish r={pub} onClose={() => setPub(null)} onSaved={() => { setPub(null); reload(); }} />}
     </div>

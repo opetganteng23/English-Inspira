@@ -9,6 +9,7 @@
     "lint": "next lint",
     "seed": "tsx --env-file=.env.local scripts/seed.ts",
     "seed:demo": "tsx --env-file=.env.local scripts/seed.ts --demo",
+    "coba": "node scripts/coba.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

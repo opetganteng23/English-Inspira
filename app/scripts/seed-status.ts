@@ -26,6 +26,8 @@ if (process.env.NODE_ENV === "production" || !/^mongodb:\/\/(127\.0\.0\.1|localh
   const { PracticePlan } = await import("../models/Practice");
   const { OfficialRequest } = await import("../models/Official");
   const { Certificate } = await import("../models/Itp");
+  const { Setting } = await import("../models/Settings");
+  const { FEATURE_DEFAULTS } = await import("../lib/features");
 
   await connectDB(); await getLevels(); await seedTests();
   const now = Date.now(), pass = await hashPassword("contoh-1234"), conv = await getParam("score_conversion");
@@ -33,6 +35,11 @@ if (process.env.NODE_ENV === "production" || !/^mongodb:\/\/(127\.0\.0\.1|localh
   const pl = (await Test.findOneAndUpdate({ kind: "placement" }, { scheduled: true }, { returnDocument: "after" }))!, sim = (await Test.findOne({ kind: "sim" }))!;
   const final = (await Test.findOne({ kind: "final" })) ?? (await Test.create({ name: "Tes resmi EPTA (contoh)", kind: "final", sections: pl.sections, secureMode: true, maxAttempts: 0 }));
   const qs = await Question.find({ _id: { $in: pl.sections.flatMap((s) => s.questionIds) } }).lean(), byId = new Map(qs.map((q) => [String(q._id), q]));
+
+  // Semua modul dinyalakan dan satu akun admin dibuat, supaya setiap layar bisa dicoba.
+  await Setting.updateOne({ key: "features" }, { value: { ...Object.fromEntries(Object.keys(FEATURE_DEFAULTS).map((k) => [k, true])), programCycles: false } }, { upsert: true });
+  await Institution.updateOne({ _id: inst._id }, { $set: { "modules.learning": true, "modules.coaching": true } });
+  await User.updateOne({ email: "admin@status.local" }, { $set: { name: "Admin Contoh", givenName: "Admin", surname: "Contoh", role: "admin", status: "active", consentAt: new Date(), emailVerifiedAt: new Date(), passwordHash: pass } }, { upsert: true });
 
   async function orang(k: string, end = 30) {
     const email = `${k}@status.local`, old = await User.findOne({ email });
@@ -73,5 +80,6 @@ if (process.env.NODE_ENV === "production" || !/^mongodb:\/\/(127\.0\.0\.1|localh
   for (const [k, s] of [["resmi", { listening: 57, structure: 55, reading: 57 }], ["resmi-bawah", { listening: 55, structure: 51, reading: 55 }]] as const) { const u = await orang(k); await lulus(u); const r = await minta(u, { status: "sent", sentAt: new Date(now - 2 * DAY) }); await publishOfficial(String((r as unknown as { _id: unknown })._id), u._id, s); }
   { const u = await orang("berakhir", -2); await tes(u, pl, [10, 5, 7], 30); }
   console.log("Selesai. Masuk dengan <status>@status.local, misalnya baru@status.local atau resmi@status.local.");
+  await new Promise((r) => setTimeout(r, 1500)); // beri waktu antrean email selesai
   await mongoose.disconnect(); process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

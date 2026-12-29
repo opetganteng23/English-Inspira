@@ -6,6 +6,7 @@ First, run the development server:
 
 ```bash
 npm run dev
+npm run coba                      # coba dengan data contoh; tidak memakai .env.local, data hilang saat ditutup
 # or
 yarn dev
 # or

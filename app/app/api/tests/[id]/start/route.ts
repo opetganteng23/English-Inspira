@@ -13,6 +13,7 @@ import { simulationGate } from "@/lib/program";
 import { officialGate } from "@/lib/official";
 import { programRules } from "@/lib/config";
 import { logEvent } from "@/lib/peristiwa";
+import { requireIdentity, attachIdentity } from "@/lib/identity";
 import { OfficialRequest } from "@/models/Official";
 
 export async function POST(_req: Request, { params }: { params: { id: string } }) {
@@ -53,10 +54,13 @@ export async function POST(_req: Request, { params }: { params: { id: string } }
     const og = test.kind === "final" ? await officialGate(user, test) : null;
     if (og && !og.ok) throw new HttpError(403, og.reason);
 
+    const identitas = await requireIdentity(user, test); // L-13: tes resmi tidak bisa dimulai tanpa cek identitas
+
     const now = new Date();
     const orgHold = test.kind === "placement" && !exemptFromDelay(user) && !!user.institutionId && !!(await Institution.exists({ _id: user.institutionId, holdPlacementResults: true }));
     const attempt = await Attempt.create({ userId: user._id, institutionId: user.institutionId, testId: test._id, kind: test.kind, programCycleId: cs.active?._id, startedAt: now, sectionStartedAt: now, releaseAt: orgHold || og?.req ? HOLD_UNTIL : releaseAtFor(test, user, now), ...(orgHold ? { heldByOrg: true } : {}) });
     if (og?.req) await OfficialRequest.updateOne({ _id: og.req._id, status: "booked" }, { $set: { attemptId: attempt._id } });
+    if (identitas) await attachIdentity(identitas, attempt._id);
     void logEvent(user, "test_started", { jenis: test.kind });
     return NextResponse.json({ attemptId: String(attempt._id) }, { status: 201 });
   } catch (e) {

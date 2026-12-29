@@ -9,6 +9,7 @@ import { enterFullscreen } from "@/lib/fullscreen";
 import { jenisTes, namaBagian } from "@/lib/istilah";
 import { pesan } from "@/lib/pesan";
 import { requestScreen, handOffScreen, screenSupported } from "@/components/ScreenGate";
+import { CekIdentitas, type Identitas } from "@/components/ei/CekIdentitas";
 import { diPonsel, nadaUji } from "@/components/ei/Persiapan";
 import { Balik, Gagal, Judul, Memuat, Salah } from "@/components/ei/ui";
 
@@ -26,6 +27,11 @@ export default function Page({ params }: { params: { id: string } }) {
   const [hp, setHp] = useState(false), [kirim, setKirim] = useState("");
   const [net, setNet] = useState<"cek" | "baik" | "lambat" | "putus">("cek");
   const mulai = useRef(false);
+  // L-13: hanya tes resmi. Dibuka di halaman ini juga, supaya layar yang sudah dibagikan tetap tersambung.
+  const [ident, setIdent] = useState<Identitas | null>(null), [identErr, setIdentErr] = useState(""), [cekId, setCekId] = useState(false);
+  const resmi = t?.kind === "final" && !!t.unlocked;
+  const muatId = useCallback(async () => { setIdentErr(""); try { setIdent(await api<Identitas>(`/api/identity?testId=${params.id}`, { silent: true })); } catch (e) { setIdentErr(pesan(e)); } }, [params.id]);
+  useEffect(() => { if (resmi) void muatId(); }, [resmi, muatId]);
   useEffect(() => { setHp(diPonsel()); if (!screenSupported()) setScr({ state: "unsupported" }); return () => { if (!mulai.current) handOffScreen(null); }; }, []);
   const cekNet = useCallback(async () => {
     setNet("cek"); let ok = 0, ms = 0;
@@ -54,7 +60,8 @@ export default function Page({ params }: { params: { id: string } }) {
     </section>
   );
   const layar = !t.screenWatch || scr.state === "ok" || scr.state === "unsupported";
-  const kurang = [suara !== "ya" && "cek suara", !layar && "bagikan layar", !setuju && "setujui aturan"].filter(Boolean) as string[];
+  const perluId = resmi && (!ident || (ident.needed && !ident.done));
+  const kurang = [perluId && "cek identitas", suara !== "ya" && "cek suara", !layar && "bagikan layar", !setuju && "setujui aturan"].filter(Boolean) as string[];
   async function begin() {
     if (kurang.length) return setTekan(true);
     setBusy(true); setErr("");
@@ -63,14 +70,16 @@ export default function Page({ params }: { params: { id: string } }) {
       mulai.current = true;
       await enterFullscreen().catch(() => {});
       router.push(`/test-room/${d.attemptId}`);
-    } catch (e) { setErr(pesan(e)); setBusy(false); }
+    } catch (e) { setErr(pesan(e)); setBusy(false); if (resmi) void muatId(); }
   }
+  if (cekId && ident?.needed) return <CekIdentitas testId={params.id} d={ident} onUbah={setIdent} onTutup={() => { setCekId(false); window.scrollTo({ top: 0 }); }} />;
   const siap = <span className="shrink-0 font-semibold">✓ Siap</span>;
   const bagian = t.sections?.length ? t.sections.map((s) => namaBagian(s.name)).join(", ") : "Listening, Structure, Reading";
   return (
     <div className="flex max-w-[800px] flex-col gap-7">
       <div className="flex flex-col gap-2"><Balik href="/tests">Tes saya</Balik><Judul t="Siapkan tes Anda" s={`${nama}. ${t.totalQuestions} soal, sekitar ${Math.round(t.totalSec / 60)} menit: ${bagian}. Waktu belum berjalan di halaman ini.`} /></div>
       <ul>
+        {resmi && (!ident || ident.needed) && <li className="ei-row"><span className="min-w-0 flex-1 basis-64"><b className="block font-semibold">Cek identitas</b><span className="ei-small" role="status">{identErr || (ident?.needed && ident.done ? "Identitas Anda sudah dicek." : "Foto KTP atau paspor, lalu foto wajah. Sekitar 1 menit.")}</span></span>{ident?.needed && ident.done ? siap : <button type="button" className="ei-btn-line" disabled={!ident && !identErr} onClick={() => { if (identErr) void muatId(); else { setTekan(false); setCekId(true); window.scrollTo({ top: 0 }); } }}>{identErr ? "Coba lagi" : "Mulai cek"}</button>}</li>}
         <li className="ei-row"><span className="min-w-0 flex-1 basis-64"><b className="block font-semibold">Cek suara</b><span className="ei-small" role="status">{suara === "tidak" ? "Naikkan volume, pasang ulang headset, lalu putar lagi." : suara === "ya" ? "Suara terdengar jelas." : "Pasang headset, lalu putar nada uji."}</span>{suara === "putar" && <span className="mt-2 flex flex-wrap items-center gap-2"><span className="font-semibold">Terdengar?</span><button type="button" className="ei-btn-line" onClick={() => setSuara("ya")}>Ya, terdengar</button><button type="button" className="ei-btn-line" onClick={() => setSuara("tidak")}>Belum</button></span>}</span>{suara === "ya" ? siap : <button type="button" className="ei-btn-line" onClick={() => { try { nadaUji(); setSuara("putar"); } catch { setSuara("tidak"); } }}>Putar nada</button>}</li>
         {t.screenWatch && scr.state !== "unsupported" && <li className="ei-row"><span className="min-w-0 flex-1 basis-64"><b className="block font-semibold">Bagikan layar</b><span className="ei-small" role="status">{scr.state === "ok" ? "Seluruh layar sudah dibagikan." : scr.state === "wrong" ? "Yang Anda pilih jendela atau tab. Coba lagi, lalu pilih “Seluruh layar”." : scr.state === "denied" ? "Belum berhasil. Pilih “Seluruh layar”, lalu Bagikan. Di Mac, izinkan perekaman layar untuk browser Anda. Laptop kantor bisa memblokirnya." : "Pilih “Seluruh layar”. Hanya dilihat pengawas selama tes, tidak direkam."}{scr.why ? ` (${scr.why})` : ""}</span></span>{scr.state === "ok" ? siap : <button type="button" className="ei-btn-line" disabled={scr.state === "asking"} onClick={() => void bagikan()}>{scr.state === "asking" ? "Menunggu…" : "Bagikan"}</button>}</li>}
         <li className="ei-row"><span className="min-w-0 flex-1 basis-64"><b className="block font-semibold">Setujui aturan</b><span className="ei-small block">{t.secure ? "Tes ini satu arah, dan audio hanya diputar sekali. " : "Audio hanya diputar sekali. "}Tetap di layar penuh. Keluar dari tab tes akan tercatat dan diperiksa admin.</span></span>{setuju ? siap : <button type="button" className="ei-btn-line" onClick={() => setSetuju(true)}>Saya setuju</button>}</li>

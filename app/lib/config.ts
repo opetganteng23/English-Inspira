@@ -34,6 +34,8 @@ export const PARAM_SCHEMAS = {
     officialNeedsTarget: z.boolean(), questionsPerSession: z.number().int().min(1).max(10),
     counselorBeforeResult: z.boolean(), accessWarnDays: z.array(z.number().int().min(1).max(60)).max(5),
     helpReplyText: z.string().max(120), certificateIssuer: z.string().max(120),
+    // L-13. Bawaan ditulis di sini juga, supaya aturan yang sudah tersimpan sebelum ada cek identitas tetap terbaca.
+    identityCheck: z.boolean().default(true), identityRetentionDays: z.number().int().min(1).max(365).default(30),
   }),
 } as const;
 export type ParamKey = keyof typeof PARAM_SCHEMAS;
@@ -70,7 +72,7 @@ export const PARAM_DEFAULTS: { [K in ParamKey]: z.infer<(typeof PARAM_SCHEMAS)[K
   },
   program_rules: {
     loginMaxFails: 5, resendSec: 60, sessionsToUnlockSim: 6, simMaxAttempts: 0, officialNeedsTarget: true, questionsPerSession: 3,
-    counselorBeforeResult: true, accessWarnDays: [14, 7, 1], helpReplyText: "", certificateIssuer: "",
+    counselorBeforeResult: true, accessWarnDays: [14, 7, 1], helpReplyText: "", certificateIssuer: "", identityCheck: true, identityRetentionDays: 30,
   },
 };
 
@@ -93,7 +95,7 @@ export const PARAM_HELP: Record<ParamKey, string> = {
   pdf_retention_days: "How long the original PDF file is kept (days). After that the file is deleted automatically; verified scores remain. PLACEHOLDER: agree with partners.",
   analysis_prompt: "Claude analysis prompt (versioned). Change the version whenever you change the text so older results remain traceable.",
   narrative_template: "Fallback narrative when Claude is unavailable. Placeholders: {level} {score} {strong} {weak} {gap} {next}.",
-  program_rules: "Participant program rules (assumptions A-02, A-04, A-14 to A-21 and open decisions K-01 to K-09 in the handoff book): wrong passwords before an account locks, seconds before a code or link can be resent, practice sessions that open the simulation, simulation attempt limit (0 = unlimited), whether the official test waits for the target score, questions per practice session, whether AI Counselor opens before results, days before access ends when a reminder email is sent, the reply time promised in Help (empty = no promise), and the certificate issuer name.",
+  program_rules: "Participant program rules (assumptions A-02, A-04, A-14 to A-21 and open decisions K-01 to K-09 in the handoff book): wrong passwords before an account locks, seconds before a code or link can be resent, practice sessions that open the simulation, simulation attempt limit (0 = unlimited), whether the official test waits for the target score, questions per practice session, whether AI Counselor opens before results, days before access ends when a reminder email is sent, the reply time promised in Help (empty = no promise), the certificate issuer name, whether official tests need an identity check (ID photo and face photo) before they start, and how many days after capture those photos are deleted.",
 };
 
 /** Aturan program untuk peserta (nilai Asumsi di buku handoff). */

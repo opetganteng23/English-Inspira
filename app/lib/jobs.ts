@@ -10,6 +10,7 @@ import { retryFallbackAnalyses } from "./analysis";
 import { releaseDueResults } from "./attempts";
 import { scanIntegrity } from "./integrity";
 import { sendTestReminders } from "./schedule-admin";
+import { purgeIdentityPhotos } from "./identity";
 import { PdfImport, pdfBucket } from "@/models/Pdf";
 
 // Job terjadwal (MTS §18). Dipanggil oleh instrumentation.ts (node-cron, PM2) atau /api/cron/[job] (cron sistem/Vercel).
@@ -47,7 +48,8 @@ export async function dailyJob() {
     await bucket.delete(p.fileId!).catch(() => {});
     p.fileId = undefined; await p.save(); pdfPurged++;
   }
-  return { enrollmentsExpired: expired, planLate, reminders, pdfPurged, mailsPurged: mails.deletedCount, invitationsPurged: invs.deletedCount };
+  const identityPurged = await purgeIdentityPhotos();
+  return { enrollmentsExpired: expired, planLate, reminders, pdfPurged, identityPurged, mailsPurged: mails.deletedCount, invitationsPurged: invs.deletedCount };
 }
 
 export const JOBS = { mail: mailJob, hourly: hourlyJob, daily: dailyJob } as const;

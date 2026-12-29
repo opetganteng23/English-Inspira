@@ -13,6 +13,7 @@ import { Notification } from "@/models/Access";
 import { TopicStat, PlanItem, Analysis } from "@/models/Learning";
 import { PracticePlan, PracticeRetry, PracticeSession } from "@/models/Practice";
 import { OfficialRequest } from "@/models/Official";
+import { IdentityCheck } from "@/models/Identity";
 import { PdfImport, pdfBucket } from "@/models/Pdf";
 
 /**
@@ -33,6 +34,7 @@ export async function eraseUserData(userId: Types.ObjectId | string, actorId: Ty
   await disableMember(u._id); // enrollment nonaktif + kursi kembali
   await Promise.all([
     Asset.deleteMany({ ownerId: u._id, sensitive: true }), // KTP & pas foto
+    IdentityCheck.deleteMany({ userId: u._id }), // foto cek identitas tes resmi
     CounselorThread.deleteMany({ userId: u._id }),
     MaterialProgress.deleteMany({ userId: u._id }),
     Notification.deleteMany({ userId: u._id }),
