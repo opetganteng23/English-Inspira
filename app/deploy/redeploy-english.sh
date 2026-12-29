@@ -24,11 +24,13 @@ git merge --ff-only "origin/$BRANCH"   # menolak bila ada perubahan lokal yang b
 NEW="$(git rev-parse --short HEAD)"
 
 cd app
-if [ "$PREV" = "$NEW" ] && [ -d .next ] && [ "${FORCE:-0}" != "1" ]; then
+# Bandingkan dengan versi yang benar-benar terbangun, supaya build yang gagal tidak dianggap sudah terpasang.
+BUILT="$(cat .next/deployed-commit 2>/dev/null || true)"
+if [ "$BUILT" = "$NEW" ] && [ "${FORCE:-0}" != "1" ]; then
   echo "==> Tidak ada perubahan ($NEW). Pakai FORCE=1 untuk build ulang. Restart saja."
 else
   # Dependensi hanya dipasang ulang bila package-lock berubah (npm ci menghapus node_modules yang sedang dipakai server).
-  if ! git diff --quiet "$PREV" "$NEW" -- package-lock.json || [ ! -d node_modules ]; then
+  if ! git diff --quiet "${BUILT:-$PREV}" "$NEW" -- package-lock.json || [ ! -d node_modules ]; then
     echo "==> npm ci (package-lock berubah; server bisa terganggu sebentar)"
     npm ci --no-audit --no-fund
   else
@@ -36,12 +38,16 @@ else
   fi
   echo "==> next build (ke .next-build; server yang berjalan tetap memakai .next)"
   rm -rf .next-build
+  # Catatan tipe dari build lama ikut diperiksa TypeScript (tsconfig "include"); bila ada halaman yang sudah dihapus, build gagal.
+  # Hanya dipakai saat build, bukan oleh server yang berjalan.
+  rm -rf .next/types
   # Server dipakai banyak aplikasi: batasi memori build dan turunkan prioritasnya.
   NEXT_DIST_DIR=.next-build NODE_OPTIONS=--max-old-space-size=1536 nice -n 10 npm run build
   echo "==> tukar build"
   rm -rf .next-old
   [ -d .next ] && mv .next .next-old
   mv .next-build .next
+  echo "$NEW" > .next/deployed-commit
   SWAPPED=1
 fi
 
