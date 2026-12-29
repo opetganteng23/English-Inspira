@@ -12,8 +12,8 @@ import { User } from "@/models/User";
  */
 export async function POST(req: Request) {
   try {
-    const me = await requireRole(["participant", "coach", "inst_admin"]);
-    z.object({ confirm: z.literal("DELETE") }).parse(await req.json());
+    const me = await requireRole(["participant", "coach", "inst_admin"], { allowEnded: true });
+    z.object({ confirm: z.enum(["DELETE", "HAPUS"]) }).parse(await req.json());
     await connectDB();
     await audit(me._id, "data.erase_requested", String(me._id));
     const admins = await User.find({ role: "admin", status: "active" }).select("_id").lean();

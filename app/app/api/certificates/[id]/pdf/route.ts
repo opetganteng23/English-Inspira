@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: Request, { params }: { params: { id: string } }) {
   try {
-    const user = await requireRole(["participant", "admin", "inst_admin"]);
+    const user = await requireRole(["participant", "admin", "inst_admin"], { allowEnded: true });
     if (!isValidObjectId(params.id)) throw new HttpError(404, "Document not found");
     await connectDB();
     const c = await Certificate.findById(params.id).lean();

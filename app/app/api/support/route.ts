@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { connectDB } from "@/lib/db";
-import { getCurrentUser } from "@/lib/auth";
+import { getSignedInUser } from "@/lib/auth";
 import { handleError, HttpError } from "@/lib/rbac";
 import { limit, clientIp } from "@/lib/ratelimit";
 import { createTicket, STATUS_LABEL, CATEGORY } from "@/lib/support";
@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 /** Tiket milik pengguna yang login (My tickets). */
 export async function GET() {
   try {
-    const user = await getCurrentUser();
+    const user = await getSignedInUser();
     if (!user) throw new HttpError(401, "Sign in first");
     await connectDB();
     const list = await Ticket.find({ $or: [{ userId: user._id }, { email: user.email.toLowerCase() }] }).sort({ updatedAt: -1 }).limit(50).select("number category status urgent messages updatedAt createdAt lastStaffAt lastUserAt").lean();
@@ -43,7 +43,7 @@ export async function POST(req: Request) {
   try {
     const p = schema.safeParse(await req.json().catch(() => ({})));
     if (!p.success) throw new HttpError(400, p.error.issues[0]?.message ?? "Check the form");
-    const user = await getCurrentUser();
+    const user = await getSignedInUser();
     await limit("supportIp", clientIp(req));
     await limit("supportEmail", (user?.email ?? p.data.email).toLowerCase());
     const t = await createTicket({

@@ -29,8 +29,8 @@ export function ConsentForm({ email, initialGivenName, initialSurname, initialPh
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="flex flex-col gap-1.5 text-sm font-semibold text-navy">Given name
           <input className="field font-normal" required autoComplete="given-name" value={givenName} onChange={(e) => setGivenName(e.target.value)} /></label>
-        <label className="flex flex-col gap-1.5 text-sm font-semibold text-navy">Surname
-          <input className="field font-normal" required autoComplete="family-name" value={surname} onChange={(e) => setSurname(e.target.value)} /></label>
+        <label className="flex flex-col gap-1.5 text-sm font-semibold text-navy">Surname <span className="font-normal text-ink-soft">(optional)</span>
+          <input className="field font-normal" autoComplete="family-name" value={surname} onChange={(e) => setSurname(e.target.value)} /></label>
       </div>
       <p className="-mt-3 text-xs text-ink-soft">Enter your name as on your ID card or passport. It is used for official test registration and certificates.</p>
       <label className="flex flex-col gap-1.5 text-sm font-semibold text-navy">Phone number <span className="font-normal text-ink-soft">(optional)</span>
@@ -40,7 +40,7 @@ export function ConsentForm({ email, initialGivenName, initialSurname, initialPh
         <span>I agree to the processing of my personal data and learning data in accordance with the <Link className="underline" href="/privacy" target="_blank">Privacy Policy</Link> and <Link className="underline" href="/terms" target="_blank">Terms & Conditions</Link>, including sharing my learning results with my institution and coach.</span>
       </label>
       {err && <p role="alert" className="text-sm text-red-700">{err}</p>}
-      <button className="btn-primary" disabled={busy || !agree || !givenName.trim() || !surname.trim()}>{busy ? "Saving…" : "Agree & Continue"}</button>
+      <button className="btn-primary" disabled={busy || !agree || !givenName.trim()}>{busy ? "Saving…" : "Agree & Continue"}</button>
     </form>
   );
 }

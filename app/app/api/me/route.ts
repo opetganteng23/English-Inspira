@@ -3,7 +3,7 @@ import { cycleState, placementNeeded } from "@/lib/cycles";
 import { zodMessage } from "@/lib/zod-message";
 import { z } from "zod";
 import { connectDB } from "@/lib/db";
-import { getCurrentUser } from "@/lib/auth";
+import { getSignedInUser } from "@/lib/auth";
 import { handleError, HttpError } from "@/lib/rbac";
 import { composeName, phoneSchema, splitName } from "@/lib/person-name";
 import { User } from "@/models/User";
@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const u = await getCurrentUser();
+    const u = await getSignedInUser();
     if (!u) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
     const [inst, level] = await Promise.all([
       u.institutionId ? Institution.findById(u.institutionId).select("name contractEnd").lean() : null,
@@ -53,7 +53,7 @@ const patch = z.object({
 /** Ubah profil sendiri. Level/skor/status/institusi tidak bisa diubah dari sini. */
 export async function PATCH(req: Request) {
   try {
-    const me = await getCurrentUser();
+    const me = await getSignedInUser();
     if (!me) throw new HttpError(401, "Not signed in");
     if (me.status === "invited") throw new HttpError(403, "Complete the data consent first", "consent_required");
     const b = patch.parse(await req.json());

@@ -59,6 +59,7 @@ const userSchema = new Schema(
     // Penguncian akun (A-02): salah kata sandi berturut-turut. Dibuka hanya dengan mengatur ulang kata sandi.
     loginFails: { type: Number, default: 0, select: false },
     lockedAt: { type: Date, select: false },
+    extensionAskedAt: Date, // peserta meminta perpanjangan akses (L-15)
     accessWarned: [String], // ambang email "akses segera berakhir" yang sudah dikirim
   },
   { timestamps: true }

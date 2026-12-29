@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Logo } from "@/components/Logo";
-import { getCurrentUser } from "@/lib/auth";
+import { getSignedInUser } from "@/lib/auth";
 
 export const metadata = { title: "Support | English Inspira AI" };
 export const dynamic = "force-dynamic";
@@ -9,7 +9,7 @@ const HOME: Record<string, string> = { participant: "/home", coach: "/coach", in
 
 // Halaman bantuan berdiri sendiri: bisa dibuka tanpa login (dari sign-in atau tautan email) maupun oleh pengguna yang login.
 export default async function Layout({ children }: { children: React.ReactNode }) {
-  const user = await getCurrentUser();
+  const user = await getSignedInUser();
   const back = user ? HOME[user.role] ?? "/admin" : "/sign-in";
   return (
     <div className="min-h-dvh bg-canvas">

@@ -1,25 +1,14 @@
-import { AppShell, type NavGroup } from "@/components/AppShell";
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { getSignedInUser } from "@/lib/auth";
+import { PesertaShell } from "@/components/ei/PesertaShell";
 
-// Peserta tahap 1 (belum ada hasil placement dirilis) hanya melihat Home, My Tests, Test Results, Profile, FAQ.
-const nav: NavGroup[] = [
-  { items: [
-    { href: "/home", label: "Home" },
-    { href: "/learn", label: "Learn", feature: "learning", afterPlacement: true },
-    { href: "/coaching", label: "Coaching", feature: "coaching", afterPlacement: true },
-    { href: "/tests", label: "My Tests" },
-    { href: "/results", label: "Test Results" },
-    { href: "/upload-result", label: "Upload External Results", feature: "externalResults", afterPlacement: true },
-    { href: "/materials", label: "Materials", feature: "learning", afterPlacement: true },
-    { href: "/counselor", label: "AI Counselor", feature: "aiCounselor", afterPlacement: true },
-    { href: "/itp", label: "Official EPTA Test", feature: "officialTest", afterPlacement: true },
-    { href: "/certificates", label: "Certificates", feature: "certificates", afterPlacement: true },
-  ] },
-  { label: "Account", items: [
-    { href: "/profile", label: "Profile" },
-    { href: "/help", label: "FAQ" },
-  ] },
-];
+export const metadata: Metadata = { title: "English Inspira AI" };
 
-export default function Layout({ children }: { children: React.ReactNode }) {
-  return <AppShell roles={["participant", "admin"]} nav={nav}>{children}</AppShell>;
+export default async function Layout({ children }: { children: React.ReactNode }) {
+  const user = await getSignedInUser();
+  if (!user) redirect("/sign-in");
+  if (user.status === "invited") redirect("/consent");
+  if (user.role !== "participant" && user.role !== "admin") redirect("/");
+  return <PesertaShell ended={user.accessEnded} preview={user.role === "admin"}>{children}</PesertaShell>;
 }

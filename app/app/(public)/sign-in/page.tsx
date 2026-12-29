@@ -1,6 +1,6 @@
-import { OtpAuth } from "@/components/OtpAuth";
+import { HalamanMasuk } from "@/components/ei/Auth";
 
-export const metadata = { title: "Sign in | English Inspira AI" };
-export default function SignInPage() {
-  return <OtpAuth />;
+export const metadata = { title: "Masuk | English Inspira AI" };
+export default function Page() {
+  return <HalamanMasuk />;
 }

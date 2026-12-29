@@ -3,6 +3,7 @@ import { connectDB } from "@/lib/db";
 import { maskName } from "@/lib/crypto";
 import { limit, clientIp } from "@/lib/ratelimit";
 import { handleError } from "@/lib/rbac";
+import { CERT_NUMBER } from "@/lib/certificates";
 import { Certificate } from "@/models/Itp";
 import { User } from "@/models/User";
 
@@ -12,7 +13,7 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request, { params }: { params: { number: string } }) {
   try {
     await limit("verifyIp", clientIp(req));
-    if (!/^EPTA-(ITP|OFC|RPT)-\d{4}-\d{4,6}$/.test(params.number)) return NextResponse.json({ valid: false }, { status: 404 });
+    if (!CERT_NUMBER.test(params.number)) return NextResponse.json({ valid: false }, { status: 404 });
     await connectDB();
     const c = await Certificate.findOne({ number: params.number }).lean();
     if (!c) return NextResponse.json({ valid: false }, { status: 404 });

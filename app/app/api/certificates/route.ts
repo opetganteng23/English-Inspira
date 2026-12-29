@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const user = await requireRole(["participant", "admin", "inst_admin"]);
+    const user = await requireRole(["participant", "admin", "inst_admin"], { allowEnded: true });
     await connectDB();
     const list = await Certificate.find({ userId: user._id }).sort({ issuedAt: -1 }).lean();
     return NextResponse.json({

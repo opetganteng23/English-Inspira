@@ -11,6 +11,8 @@ import { MaterialProgress } from "@/models/Material";
 import { Otp } from "@/models/Otp";
 import { Notification } from "@/models/Access";
 import { TopicStat, PlanItem, Analysis } from "@/models/Learning";
+import { PracticePlan, PracticeRetry, PracticeSession } from "@/models/Practice";
+import { OfficialRequest } from "@/models/Official";
 import { PdfImport, pdfBucket } from "@/models/Pdf";
 
 /**
@@ -37,10 +39,12 @@ export async function eraseUserData(userId: Types.ObjectId | string, actorId: Ty
     TopicStat.deleteMany({ userId: u._id }),
     PlanItem.deleteMany({ userId: u._id }),
     Analysis.deleteMany({ userId: u._id }),
+    PracticePlan.deleteMany({ userId: u._id }), PracticeSession.deleteMany({ userId: u._id }), PracticeRetry.deleteMany({ userId: u._id }),
+    OfficialRequest.updateMany({ userId: u._id }, { $set: { fullName: "Deleted" }, $unset: { reason: 1, change: 1 } }),
     Otp.deleteMany({ email: u.email }),
     ItpRegistration.updateMany({ userId: u._id }, { $set: { fullName: "Deleted", nikEnc: "deleted", nikLast4: "", docNote: "" }, $unset: { idPhotoAssetId: 1, facePhotoAssetId: 1 } }),
     Certificate.updateMany({ userId: u._id }, { $set: { "data.name": "Deleted account" } }),
   ]);
-  await User.updateOne({ _id: u._id }, { $set: { email: `deleted-${u._id}@deleted.invalid`, name: "Deleted account", status: "disabled", deletedAt: new Date() }, $unset: { phone: 1, nik: 1, birthDate: 1, gender: 1 } });
+  await User.updateOne({ _id: u._id }, { $set: { email: `deleted-${u._id}@deleted.invalid`, name: "Deleted account", status: "disabled", deletedAt: new Date() }, $unset: { givenName: 1, surname: 1, phone: 1, nik: 1, birthDate: 1, gender: 1 } });
   await audit(actorId, "data.erase", String(u._id), { reason });
 }

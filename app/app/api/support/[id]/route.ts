@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { isValidObjectId } from "mongoose";
 import { connectDB } from "@/lib/db";
-import { getCurrentUser } from "@/lib/auth";
+import { getSignedInUser } from "@/lib/auth";
 import { handleError, HttpError } from "@/lib/rbac";
 import { limit } from "@/lib/ratelimit";
 import { notifyAdmins } from "@/lib/notify";
@@ -19,7 +19,7 @@ async function load(req: Request, id: string) {
   await connectDB();
   const t = await Ticket.findById(id).select("+accessToken");
   if (!t) throw new HttpError(404, "Request not found");
-  const user = await getCurrentUser();
+  const user = await getSignedInUser();
   const own = user && ((t.userId && String(t.userId) === String(user._id)) || t.email === user.email.toLowerCase());
   if (!own && !tokenMatches(t.accessToken, new URL(req.url).searchParams.get("t"))) throw new HttpError(404, "Request not found");
   return t;

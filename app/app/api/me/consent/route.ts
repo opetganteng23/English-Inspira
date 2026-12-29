@@ -17,7 +17,7 @@ const schema = z.object({
 /** Login pertama: lengkapi profil + persetujuan data (UU PDP). Status invited → active. */
 export async function POST(req: Request) {
   try {
-    const me = await requireRole(["participant", "coach", "inst_admin"], { allowInvited: true });
+    const me = await requireRole(["participant", "coach", "inst_admin"], { allowInvited: true, allowEnded: true });
     const b = schema.parse(await req.json());
     await connectDB();
     await User.updateOne({ _id: me._id }, { name: composeName(b.givenName, b.surname), givenName: b.givenName, surname: b.surname, ...(b.phone ? { phone: b.phone } : {}), consentAt: me.consentAt ?? new Date(), status: "active" });

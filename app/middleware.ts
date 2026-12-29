@@ -4,7 +4,7 @@ import { roleHome } from "@/lib/role-home";
 
 // Gerbang kasar berbasis token (Edge). Pengecekan peran/status final tetap di handler via requireRole().
 const COOKIE = "epta_session";
-const PARTICIPANT = ["/home", "/learn", "/coaching", "/upload-result", "/tests", "/test-room", "/results", "/materials", "/counselor", "/itp", "/certificates", "/profile", "/help"];
+const PARTICIPANT = ["/home", "/learn", "/coaching", "/upload-result", "/tests", "/test-room", "/results", "/materials", "/counselor", "/itp", "/certificates", "/profile", "/help", "/akses", "/contoh-soal", "/latihan", "/simulasi"];
 // Cron dipanggil server lain tanpa Origin browser; keamanannya lewat CRON_SECRET.
 const NO_ORIGIN_CHECK = ["/api/cron/"];
 

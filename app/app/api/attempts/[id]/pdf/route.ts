@@ -17,7 +17,7 @@ const KIND: Record<string, string> = { placement: "PLACEMENT TEST", sim: "SIMULA
 /** Ekspor hasil tes dan diagnostic (analisis AI) satu percobaan sebagai PDF. Hanya pemilik (atau admin); tanpa pembahasan per soal. */
 export async function GET(_req: Request, { params }: { params: { id: string } }) {
   try {
-    const user = await requireRole(["participant", "admin", "academic_admin", "inst_admin"]);
+    const user = await requireRole(["participant", "admin", "academic_admin", "inst_admin"], { allowEnded: true });
     let attempt, test;
     if (user.role === "participant" || user.role === "admin") ({ attempt, test } = await loadAttempt(params.id, user));
     else {

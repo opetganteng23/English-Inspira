@@ -1,6 +1,6 @@
-import { ResetPasswordPage } from "@/components/OtpAuth";
+import { HalamanBaru } from "@/components/ei/Auth";
 
-export const metadata = { title: "Reset password | English Inspira AI", robots: { index: false } };
+export const metadata = { title: "Kata sandi baru | English Inspira AI", robots: { index: false } };
 export default function Page() {
-  return <ResetPasswordPage />;
+  return <HalamanBaru />;
 }

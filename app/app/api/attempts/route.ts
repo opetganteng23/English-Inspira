@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 /** Riwayat pengerjaan milik sendiri (Tes Saya & Hasil Tes). */
 export async function GET() {
   try {
-    const user = await requireRole(["participant", "admin", "inst_admin"]);
+    const user = await requireRole(["participant", "admin", "inst_admin"], { allowEnded: true });
     await connectDB();
     const list = await Attempt.find({ userId: user._id }).sort({ createdAt: -1 }).limit(100).select("testId kind status startedAt finishedAt scoreEst sectionScores releaseAt").lean();
     const tests = new Map((await Test.find({ _id: { $in: list.map((a) => a.testId) } }).select("name").lean()).map((t) => [String(t._id), t.name]));

@@ -189,6 +189,7 @@ export async function mySession(userId: Types.ObjectId, id: string) {
 export async function answerItem(userId: Types.ObjectId, id: string, ref: string, choice: number) {
   const s = await mySession(userId, id);
   if (s.status === "replaced") throw new HttpError(409, "Sesi ini sudah digantikan sesi yang lebih baru.");
+  let finished = false;
   const item = s.items.find((i) => i.ref === ref);
   if (!item) throw new HttpError(404, "Soal ini tidak ada di sesi Anda.");
   if (item.choice == null) {
@@ -200,13 +201,36 @@ export async function answerItem(userId: Types.ObjectId, id: string, ref: string
       else await PracticeRetry.updateOne({ userId, ref }, { $setOnInsert: { section: q.section, topic: q.topic, label: q.stem.slice(0, 160) } }, { upsert: true });
     }
     if (s.items.every((i) => i.choice != null)) {
-      s.status = "done"; s.finishedAt = new Date();
+      s.status = "done"; s.finishedAt = new Date(); finished = true;
       if (s.kind === "plan" && s.planDay != null) await PracticePlan.updateOne({ userId, active: true, sessions: { $elemMatch: { day: s.planDay, topic: s.topic, doneAt: null } } }, { $set: { "sessions.$.doneAt": new Date() } });
       if (s.kind === "sample") await User.updateOne({ _id: userId }, { $set: { "onboarding.sample": "done", "prep.sample": new Date() } });
     }
     await s.save();
   }
-  return s.toObject();
+  return { session: s.toObject(), finished };
+}
+
+type PlanChange = { action: "minutes"; minutes: 15 | 30 | 45 } | { action: "remind"; on: boolean } | { action: "accept" | "reject" | "undo" };
+/** Sesi yang sudah selesai tidak pernah berubah; hanya sesi yang tersisa yang mengikuti pilihan baru. */
+export const mergeSessions = (cur: PlanSession[], next: PlanSession[]) => cur.map((s, i) => (s.doneAt ? s : { ...(next[i] ?? s), day: s.day }));
+export async function changePlan(userId: Types.ObjectId, c: PlanChange) {
+  const cur = await ensurePlan(userId);
+  if (!cur) throw new HttpError(409, "Rencana mingguan tersedia setelah hasil tes awal keluar.");
+  const sessions = cur.sessions as PlanSession[];
+  const snapshot = { minutesPerDay: cur.minutesPerDay ?? 15, sessions, at: new Date() };
+  if (c.action === "remind") await PracticePlan.updateOne({ _id: cur._id }, { $set: { remindMonday: c.on } });
+  else if (c.action === "minutes") {
+    const [short, long] = MENIT[c.minutes];
+    await PracticePlan.updateOne({ _id: cur._id }, { $set: { minutesPerDay: c.minutes, sessions: sessions.map((s) => (s.doneAt ? s : { ...s, minutes: s.day === 5 ? long : short })), previous: snapshot }, $unset: { proposal: 1 } });
+  } else if (c.action === "reject") await PracticePlan.updateOne({ _id: cur._id }, { $unset: { proposal: 1 } });
+  else if (c.action === "accept") {
+    if (!cur.proposal) throw new HttpError(409, "Tidak ada usulan yang menunggu persetujuan.");
+    await PracticePlan.updateOne({ _id: cur._id }, { $set: { minutesPerDay: cur.proposal.minutesPerDay ?? cur.minutesPerDay, sessions: mergeSessions(sessions, cur.proposal.sessions as PlanSession[]), previous: snapshot }, $unset: { proposal: 1 } });
+  } else {
+    if (!cur.previous) throw new HttpError(409, "Belum ada perubahan yang bisa dibatalkan.");
+    await PracticePlan.updateOne({ _id: cur._id }, { $set: { minutesPerDay: cur.previous.minutesPerDay ?? 15, sessions: mergeSessions(sessions, cur.previous.sessions as PlanSession[]) }, $unset: { previous: 1, proposal: 1 } });
+  }
+  return planView(await PracticePlan.findById(cur._id).lean());
 }
 
 export const planView = (p: PracticePlanDoc | null) => p && ({

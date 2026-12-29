@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
-import { getCurrentUser } from "@/lib/auth";
+import { getSignedInUser } from "@/lib/auth";
 import { handleError } from "@/lib/rbac";
 import { Notification } from "@/models/Access";
 
@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 /** Notifikasi milik sendiri (30 terbaru) + jumlah belum dibaca. Boleh dibaca oleh semua peran, termasuk yang belum menyetujui data. */
 export async function GET() {
   try {
-    const me = await getCurrentUser();
+    const me = await getSignedInUser();
     if (!me) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
     await connectDB();
     const [list, unread] = await Promise.all([
