@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { zodMessage } from "@/lib/zod-message";
 import { z } from "zod";
 import { connectDB } from "@/lib/db";
-import { getCurrentUser } from "@/lib/auth";
+import { getSignedInUser } from "@/lib/auth";
 import { User } from "@/models/User";
 import { limit } from "@/lib/ratelimit";
 import { handleError, HttpError } from "@/lib/rbac";
@@ -14,7 +14,7 @@ const schema = z.object({ current: z.string().max(128).optional(), password: pas
 /** Set atau ganti password sendiri. Bila sudah punya password, password lama wajib benar. */
 export async function POST(req: Request) {
   try {
-    const me = await getCurrentUser();
+    const me = await getSignedInUser();
     if (!me) throw new HttpError(401, "Not signed in");
     const b = schema.parse(await req.json());
     await limit("loginEmail", me.email);

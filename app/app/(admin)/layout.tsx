@@ -19,6 +19,7 @@ const nav: NavGroup[] = [
   { label: "Monitoring", items: [
     { href: "/admin/proctoring", label: "Monitoring" },
     { href: "/admin/analytics", label: "Analytics" },
+    { href: "/admin/official-requests", label: "Official test requests" },
     { href: "/admin/support", label: "Support" },
     { href: "/admin/ai-counselor", label: "AI Counselor", feature: "aiCounselor" },
   ] },
@@ -27,7 +28,7 @@ const nav: NavGroup[] = [
     { href: "/admin/classes", label: "Classes" },
     { href: "/admin/external-results", label: "Class Results", feature: "externalResults" },
     { href: "/admin/coaching", label: "Coaching Monitor", feature: "coaching" },
-    { href: "/admin/itp-schedule", label: "Official Test", feature: "officialTest" },
+    { href: "/admin/itp-schedule", label: "Official Test (venue sessions)", feature: "officialTest" },
     { href: "/admin/cycles", label: "Program Cycles", feature: "programCycles" },
     { href: "/admin/data-quality", label: "Data quality" },
     { href: "/admin/emails", label: "Email log" },

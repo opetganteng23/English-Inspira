@@ -4,7 +4,7 @@ import { z } from "zod";
 import { randomBytes } from "node:crypto";
 import { connectDB } from "@/lib/db";
 import { User } from "@/models/User";
-import { hasActiveEnrollment } from "@/lib/access";
+import { maySignIn } from "@/lib/access";
 import { limit, clientIp } from "@/lib/ratelimit";
 import { handleError } from "@/lib/rbac";
 import { enqueueMail } from "@/lib/mailq";
@@ -23,7 +23,7 @@ export async function POST(req: Request) {
     await limit("resetEmail", email);
     await connectDB();
     const user = await User.findOne({ email }).lean();
-    const eligible = user && user.status !== "disabled" && (isCentralStaff(user.role) || (await hasActiveEnrollment(user._id)));
+    const eligible = user && user.status !== "disabled" && (isCentralStaff(user.role) || (await maySignIn(user)));
     if (eligible) {
       const token = randomBytes(32).toString("hex");
       await User.updateOne({ _id: user._id }, { resetTokenHash: sha256(token), resetExpiresAt: new Date(Date.now() + 30 * 60_000) });

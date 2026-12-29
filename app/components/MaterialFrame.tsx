@@ -32,7 +32,7 @@ export function MaterialFrame({ doc, onProgress, minHeight = 240 }: { doc: HtmlD
     return () => window.removeEventListener("message", onMsg);
   }, [onProgress, minHeight, nonce]);
 
-  if (!srcDoc) return <div style={{ height: minHeight }} className="animate-pulse rounded-xl bg-canvas" aria-label="Loading material" />;
+  if (!srcDoc) return <div style={{ height: minHeight }} className="animate-pulse rounded-xl bg-canvas" aria-label="Memuat materi" />;
   return (
     <iframe
       ref={ref} title="Interactive material" srcDoc={srcDoc} referrerPolicy="no-referrer" loading="lazy"

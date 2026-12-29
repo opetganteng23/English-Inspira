@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/client";
+import { pesan } from "@/lib/pesan";
 
 type AudioGroup = { instruction?: string; audio: { id: string; finished: boolean } | null };
 
@@ -93,7 +94,7 @@ function AudioBox({ attemptId, audioId, finished, instruction }: { attemptId: st
       try { src.current?.stop(); } catch { /* */ }
       src.current = null; el.current?.pause(); markPlaying(false);
       setPhase((p) => (p === "playing" ? "error" : p));
-      setMsg("Audio is playing in another tab or window. Close the other tab and use only one.");
+      setMsg("Audio sedang diputar di tab lain. Tutup tab itu, lalu lanjutkan di sini.");
     };
     return () => { c.close(); chan.current = null; };
   }, [attemptId]);
@@ -137,9 +138,9 @@ function AudioBox({ attemptId, audioId, finished, instruction }: { attemptId: st
     src.current = null; clock.current = null; analyser.current = null;
     webAudioOff.current = true; startAt.current = Math.max(startAt.current, at);
     const a = el.current;
-    if (!a || !blob.current) { setPhase("error"); setMsg("Click “Reload audio”; it continues from where it stopped."); return; }
+    if (!a || !blob.current) { setPhase("error"); setMsg("Tekan Lanjutkan audio. Audio lanjut dari posisi terakhir."); return; }
     try { real.current = blob.current; a.src = blob.current; a.currentTime = at; await a.play(); markPlaying(true); setPhase("playing"); }
-    catch { setPhase("error"); setMsg("Click “Reload audio”; it continues from where it stopped."); }
+    catch { setPhase("error"); setMsg("Tekan Lanjutkan audio. Audio lanjut dari posisi terakhir."); }
   }
   async function start() {
     // Klik ganda / klik saat masih memulai: jangan memutar dua kali.
@@ -171,8 +172,8 @@ function AudioBox({ attemptId, audioId, finished, instruction }: { attemptId: st
         const ok = await record((serverPos) => { if (serverPos > pos() + 1) play(serverPos); });
         if (!ok) { try { src.current?.stop(); } catch { /* */ } markPlaying(false); setPhase("done"); }
         return;
-      } catch (e) {
-        setPhase("error"); setMsg((e as Error).message || "Audio could not start. Click “Reload audio”.");
+      } catch {
+        setPhase("error"); setMsg("Audio belum bisa diputar. Tekan Lanjutkan audio.");
         return;
       }
     }
@@ -188,7 +189,7 @@ function AudioBox({ attemptId, audioId, finished, instruction }: { attemptId: st
       } catch (e) {
         real.current = null;
         setPhase("error");
-        setMsg(e instanceof DOMException ? "The browser blocked playback. Click “Start audio” again." : (e as Error).message);
+        setMsg(e instanceof DOMException ? "Browser menahan audionya. Tekan tombolnya sekali lagi." : pesan(e));
         return;
       }
     }
@@ -202,7 +203,7 @@ function AudioBox({ attemptId, audioId, finished, instruction }: { attemptId: st
       const status = (e as { status?: number }).status;
       if (e instanceof DOMException) real.current = null;
       setPhase(status === 403 ? "done" : "error");
-      setMsg(e instanceof DOMException ? "The browser blocked playback. Click “Start audio” again." : (e as Error).message);
+      setMsg(e instanceof DOMException ? "Browser menahan audionya. Tekan tombolnya sekali lagi." : pesan(e));
     }
   }
 
@@ -215,9 +216,13 @@ function AudioBox({ attemptId, audioId, finished, instruction }: { attemptId: st
     return () => clearInterval(iv);
   }, [phase, base]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Posisi putar untuk garis kemajuan.
+  const [maju, setMaju] = useState(0);
+  useEffect(() => { if (phase !== "playing") return; const iv = setInterval(() => { const d = buffer.current?.duration || el.current?.duration || 0; if (d && Number.isFinite(d)) setMaju(Math.min(1, pos() / d)); }, 500); return () => clearInterval(iv); }, [phase]); // eslint-disable-line react-hooks/exhaustive-deps
+  const teks = phase === "done" ? "Audio sudah diputar" : phase === "playing" ? "Audio sedang diputar" : phase === "error" ? "Audio terhenti" : prep === "loading" ? "Menyiapkan audio…" : "Audio siap diputar satu kali";
   return (
-    <div className="card">
-      <p className="text-sm font-semibold text-navy">{instruction ?? "Listen to the audio"}</p>
+    <div className="flex flex-col gap-3 rounded-2xl bg-ei-pale p-5">
+      {instruction && <p lang="en" className="text-[15px]">{instruction}</p>}
       <audio ref={el} preload="auto" controlsList="nodownload noplaybackrate"
         onEnded={() => {
           const a = el.current;
@@ -226,24 +231,16 @@ function AudioBox({ attemptId, audioId, finished, instruction }: { attemptId: st
           finish();
         }}
         onSeeking={() => { const a = el.current; if (a && a.currentTime > lastPos.current + 1) a.currentTime = lastPos.current; }}
-        onError={() => { if (el.current?.src.startsWith("data:")) return; if (phase === "playing" && !clock.current) { setPhase("error"); setMsg("Audio failed to load. Click “Reload audio”; this does not count as replaying."); } }} />
-      {phase === "idle" && <div className="mt-3 flex flex-wrap items-center gap-3"><button onClick={start} className="btn-solid">Start audio (once only)</button><span className="text-xs text-ink-soft" role="status">{prep === "loading" ? "Preparing audio…" : prep === "ready" ? "Audio ready" : "Audio will stream"}</span></div>}
-      {phase === "playing" && (
-        <div className="mt-3">
-          <p className="text-sm text-success" role="status">Audio is playing. It cannot be paused or replayed.</p>
-          {analyser.current && (
-            <div className="mt-2 flex items-center gap-2">
-              <span className="text-xs text-ink-soft">Sound</span>
-              <span className="flex h-4 items-end gap-[3px]" aria-hidden>{Array.from({ length: 12 }, (_, i) => <span key={i} className={`w-1.5 rounded-sm ${level * 12 > i ? (i < 8 ? "bg-success" : "bg-accent") : "bg-line"}`} style={{ height: `${30 + i * 6}%` }} />)}</span>
-              <span className="text-xs text-ink-soft">If the bars move but you hear nothing, check your volume or headset.</span>
-            </div>
-          )}
-          {clock.current && <button onClick={() => void switchPlayer()} className="btn-outline mt-2 !min-h-[36px] text-xs">No sound? Switch audio player</button>}
-        </div>
-      )}
-      {phase === "done" && <p className="mt-3 text-sm text-ink-soft">Audio has been played.</p>}
-      {phase === "error" && <button onClick={start} className="btn-outline mt-3">Reload audio</button>}
-      {msg && <p role="alert" className="mt-2 text-sm text-red-700">{msg}</p>}
+        onError={() => { if (el.current?.src.startsWith("data:")) return; if (phase === "playing" && !clock.current) { setPhase("error"); setMsg("Audio gagal dimuat. Tekan Lanjutkan audio, ini tidak dihitung memutar ulang."); } }} />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p role="status" className="font-semibold">{teks}</p>
+        {phase === "idle" && <button type="button" onClick={start} className="ei-btn-blue !min-h-[48px]">Putar audio</button>}
+        {phase === "error" && <button type="button" onClick={start} className="ei-btn-blue !min-h-[48px]">Lanjutkan audio</button>}
+        {phase === "playing" && analyser.current && <span className="flex h-5 items-end gap-[3px]" aria-hidden>{Array.from({ length: 8 }, (_, i) => <span key={i} className={`w-1.5 rounded-sm ${level * 8 > i ? "bg-ei-blue" : "bg-ei-border"}`} style={{ height: `${30 + i * 9}%` }} />)}</span>}
+      </div>
+      <div aria-hidden className="h-1.5 overflow-hidden rounded-full bg-ei-border"><div className="h-full rounded-full bg-ei-blue" style={{ width: `${phase === "done" ? 100 : maju * 100}%` }} /></div>
+      {phase === "playing" && clock.current && <button type="button" onClick={() => void switchPlayer()} className="ei-link self-start">Tidak ada suara? Ganti pemutar audio</button>}
+      {msg && <p role="alert" className="ei-err">{msg}</p>}
     </div>
   );
 }
@@ -255,16 +252,16 @@ function PracticeAudio({ attemptId, audioId, instruction }: { attemptId: string;
   const [rate, setRate] = useState(1);
   const [err, setErr] = useState("");
   useEffect(() => {
-    api(`/api/attempts/${attemptId}/audio/${audioId}`, { json: {} }).then((d) => setSrc(d.url)).catch((e) => setErr((e as Error).message));
+    api(`/api/attempts/${attemptId}/audio/${audioId}`, { json: {} }).then((d) => setSrc(d.url)).catch((e) => setErr(pesan(e)));
   }, [attemptId, audioId]);
   useEffect(() => { if (el.current) el.current.playbackRate = rate; }, [rate, src]);
   return (
-    <div className="card">
-      <p className="text-sm font-semibold text-navy">{instruction ?? "Listen to the audio"} <span className="font-normal text-ink-soft">(practice mode: replay allowed)</span></p>
-      {err && <p role="alert" className="mt-2 text-sm text-red-700">{err}</p>}
+    <div className="rounded-2xl bg-ei-pale p-5">
+      <p className="font-semibold">Di latihan, audio boleh diputar ulang</p>{instruction && <p lang="en" className="mt-1 text-[15px]">{instruction}</p>}
+      {err && <p role="alert" className="mt-2 text-sm text-ei-danger">{err}</p>}
       <audio ref={el} src={src || undefined} controls preload="auto" controlsList="nodownload" className="mt-3 w-full" />
-      <label className="mt-2 flex items-center gap-2 text-sm text-ink-soft">Kecepatan
-        <select aria-label="Audio speed" className="field !min-h-[36px] w-auto" value={rate} onChange={(e) => setRate(Number(e.target.value))}>{[0.75, 1, 1.25].map((r) => <option key={r} value={r}>{r}×</option>)}</select>
+      <label className="mt-2 flex items-center gap-2 text-sm text-ei-muted">Kecepatan
+        <select aria-label="Kecepatan audio" className="field !min-h-[36px] w-auto" value={rate} onChange={(e) => setRate(Number(e.target.value))}>{[0.75, 1, 1.25].map((r) => <option key={r} value={r}>{r}×</option>)}</select>
       </label>
     </div>
   );

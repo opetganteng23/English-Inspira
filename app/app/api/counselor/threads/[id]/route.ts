@@ -11,10 +11,10 @@ import { requireFeature } from "@/lib/features";
 export const dynamic = "force-dynamic";
 
 async function mine(id: string, userId: Types.ObjectId) {
-  if (!isValidObjectId(id)) throw new HttpError(404, "Conversation not found");
+  if (!isValidObjectId(id)) throw new HttpError(404, "Percakapan ini tidak ditemukan.");
   await connectDB();
   const t = await CounselorThread.findOne({ _id: id, userId });
-  if (!t) throw new HttpError(404, "Conversation not found");
+  if (!t) throw new HttpError(404, "Percakapan ini tidak ditemukan.");
   return t;
 }
 
@@ -27,7 +27,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
     const a = a0 && (!a0.releaseAt || a0.releaseAt <= new Date()) ? a0 : null; // hasil yang masih ditahan tidak dibuka lewat konselor
     return NextResponse.json({
       id: String(t._id), title: t.title, helpful: t.helpful ?? null,
-      messages: t.messages.map((m) => ({ role: m.role, content: m.content, at: m.at })),
+      messages: t.messages.map((m) => ({ role: m.role, content: m.content, at: m.at, mock: !!m.mock, tip: m.tip ?? null, link: m.link ?? null })),
       actionPlan: t.actionPlan.map((p) => ({ id: String(p._id), text: p.text, done: p.done, dueAt: p.dueAt ?? null })),
       basis: a ? { kind: a.kind, scoreEst: a.scoreEst, sections: a.sectionScores, finishedAt: a.finishedAt, attemptId: String(t.attemptId) } : null,
       access: await counselorAccess(user._id),

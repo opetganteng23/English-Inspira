@@ -1,4 +1,5 @@
-import { getCurrentUser } from "@/lib/auth";
+import { getSignedInUser } from "@/lib/auth";
+import { PesanPeserta } from "./Peserta";
 import { MyRequests } from "./MyRequests";
 import { SupportForm } from "@/components/SupportForm";
 import { FaqList } from "@/components/FaqList";
@@ -6,7 +7,8 @@ import { INSTITUTION_FAQ, COACH_FAQ } from "@/lib/faq";
 
 /** Bantuan: kirim permintaan (siapa saja) dan daftar permintaan saya (8.3, bila login). */
 export default async function Support() {
-  const user = await getCurrentUser();
+  const user = await getSignedInUser();
+  if (!user || user.role === "participant") return <PesanPeserta masuk={!!user} />;
   const faq = user?.role === "inst_admin" ? INSTITUTION_FAQ : user?.role === "coach" ? COACH_FAQ : null;
   return (
     <div className="flex flex-col gap-5">

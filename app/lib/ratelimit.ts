@@ -11,6 +11,7 @@ const limiters = {
   otpIp: new RateLimiterMemory({ points: 300 * F, duration: 3600 }),
   verifyIp: new RateLimiterMemory({ points: 600 * F, duration: 600 }),
   loginIp: new RateLimiterMemory({ points: 600 * F, duration: 600 }),
+  loginGhost: new RateLimiterMemory({ points: 1_000_000, duration: 86_400 }),
   loginEmail: new RateLimiterMemory({ points: 10, duration: 900 }),
   registerIp: new RateLimiterMemory({ points: 150 * F, duration: 3600 }),
   resetIp: new RateLimiterMemory({ points: 100 * F, duration: 3600 }),
@@ -33,6 +34,9 @@ export async function limit(name: keyof typeof limiters, key: string) {
     throw e;
   }
 }
+
+/** Hitungan salah kata sandi untuk email yang tidak terdaftar (lihat login). */
+export const ghostFail = async (email: string) => (await limiters.loginGhost.consume(email)).consumedPoints;
 
 /** Hapus hitungan batas untuk satu kunci (mis. setelah password berhasil direset: kunci login email dibuka). */
 export async function clearLimit(name: keyof typeof limiters, key: string) {

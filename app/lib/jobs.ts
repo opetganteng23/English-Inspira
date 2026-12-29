@@ -4,12 +4,13 @@ import { expireEnrollments } from "./access";
 import { MailJob, Invitation } from "@/models/Access";
 import { Otp } from "@/models/Otp";
 import { markLatePlanItems } from "./study-plan";
-import { planDeadlineReminders, quotaWarnings, contractWarnings } from "./reminders";
+import { planDeadlineReminders, quotaWarnings, contractWarnings, accessWarnings, mondayPlanReminders } from "./reminders";
 import { sendSessionReminders } from "./coaching";
 import { retryFallbackAnalyses } from "./analysis";
 import { releaseDueResults } from "./attempts";
 import { scanIntegrity } from "./integrity";
 import { sendTestReminders } from "./schedule-admin";
+import { purgeIdentityPhotos } from "./identity";
 import { PdfImport, pdfBucket } from "@/models/Pdf";
 
 // Job terjadwal (MTS §18). Dipanggil oleh instrumentation.ts (node-cron, PM2) atau /api/cron/[job] (cron sistem/Vercel).
@@ -39,7 +40,7 @@ export async function dailyJob() {
   const invs = await Invitation.deleteMany({ status: { $ne: "pending" }, updatedAt: { $lt: old } });
   await Otp.deleteMany({ expiresAt: { $lt: new Date() } }); // TTL juga membersihkan; ini cadangan
   const planLate = await markLatePlanItems();
-  const reminders = { plan: await planDeadlineReminders(), quota: await quotaWarnings(), contract: await contractWarnings() };
+  const reminders = { plan: await planDeadlineReminders(), quota: await quotaWarnings(), contract: await contractWarnings(), access: await accessWarnings(), weeklyPlan: await mondayPlanReminders() };
   // Retensi PDF: file asli dihapus saat kedaluwarsa; nilai terverifikasi dan analisis tetap ada.
   let pdfPurged = 0;
   const bucket = await pdfBucket();
@@ -47,7 +48,8 @@ export async function dailyJob() {
     await bucket.delete(p.fileId!).catch(() => {});
     p.fileId = undefined; await p.save(); pdfPurged++;
   }
-  return { enrollmentsExpired: expired, planLate, reminders, pdfPurged, mailsPurged: mails.deletedCount, invitationsPurged: invs.deletedCount };
+  const identityPurged = await purgeIdentityPhotos();
+  return { enrollmentsExpired: expired, planLate, reminders, pdfPurged, identityPurged, mailsPurged: mails.deletedCount, invitationsPurged: invs.deletedCount };
 }
 
 export const JOBS = { mail: mailJob, hourly: hourlyJob, daily: dailyJob } as const;

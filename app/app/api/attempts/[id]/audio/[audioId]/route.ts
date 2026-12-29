@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { isValidObjectId } from "mongoose";
 import { requireRole, handleError, HttpError } from "@/lib/rbac";
-import { loadAttempt } from "@/lib/attempts";
+import { loadAttempt, onBreak } from "@/lib/attempts";
 import { signAudioToken } from "@/lib/audio-store";
 import { Question, QuestionGroup } from "@/models/Question";
 import { Attempt } from "@/models/Test";
@@ -15,6 +15,7 @@ async function guard(id: string, audioId: string) {
   if (!isValidObjectId(audioId)) throw new HttpError(404, "Audio not found");
   const { attempt, test } = await loadAttempt(id, user);
   if (attempt.status !== "in_progress") throw new HttpError(409, "The test is already finished");
+  if (onBreak(attempt)) throw new HttpError(409, "The next section has not started yet");
   // Audio hanya boleh diminta bila dipakai soal pada section aktif.
   const groupIds = (await Question.find({ _id: { $in: test.sections[attempt.sectionIdx].questionIds } }).select("groupId").lean())
     .map((q) => q.groupId).filter((g): g is NonNullable<typeof g> => !!g);

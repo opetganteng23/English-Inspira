@@ -8,8 +8,7 @@ import { api } from "@/lib/client";
 import { roleHome } from "@/lib/role-home";
 import { Captcha, type CaptchaValue } from "@/components/Captcha";
 
-// Halaman autentikasi: masuk dengan password + pemeriksaan keamanan (captcha), daftar dengan kode institusi,
-// buat password dari tautan undangan, lupa & reset password. Kode email hanya tersisa di halaman masuk admin.
+// Halaman masuk admin (bahasa Inggris). Halaman masuk, daftar, undangan, dan atur ulang kata sandi peserta ada di components/ei/Auth.
 
 const homeOf = (role: string, consent: boolean) =>
   consent ? "/consent" : roleHome(role);
@@ -71,10 +70,9 @@ function useCooldown() {
 }
 
 // ---------- Masuk ----------
-function SignInForm({ admin = false }: { admin?: boolean }) {
+function SignInForm({ admin = true }: { admin?: boolean }) {
   const sp = useSearchParams();
   const next = safeNext(sp.get("next"));
-  const invite = sp.get("invite") ?? sp.get("token") ?? "";
   const [mode, setMode] = useState<"password" | "code">("password");
   const [step, setStep] = useState<"form" | "otp">("form");
   const [email, setEmail] = useState("");
@@ -109,8 +107,6 @@ function SignInForm({ admin = false }: { admin?: boolean }) {
     try { go(await api<{ role: string; needsConsent: boolean }>("/api/auth/verify-otp", { json: { email, code: otp, adminOnly: true } })); }
     catch (x) { setErr((x as Error).message); setBusy(false); }
   }
-
-  if (invite && !admin) return <AcceptInvite token={invite} />;
 
   const tab = (m: "password" | "code", label: string) => (
     <button type="button" role="tab" aria-selected={mode === m} onClick={() => { setMode(m); setStep("form"); setErr(""); }}
@@ -153,162 +149,4 @@ function SignInForm({ admin = false }: { admin?: boolean }) {
   );
 }
 
-// ---------- Undangan: buat password ----------
-function AcceptInvite({ token }: { token: string }) {
-  const [info, setInfo] = useState<{ email: string; institution: string | null } | null>(null);
-  const [f, setF] = useState({ password: "", confirm: "" });
-  const [captcha, setCaptcha] = useState<CaptchaValue>(null);
-  const [reload, setReload] = useState(0);
-  const [err, setErr] = useState("");
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    api<{ email: string; institution: string | null }>(`/api/auth/invite?token=${encodeURIComponent(token)}`).then(setInfo).catch((x) => setErr((x as Error).message));
-  }, [token]);
-  async function submit(e: React.FormEvent) {
-    e.preventDefault(); setErr("");
-    if (f.password !== f.confirm) { setErr("The passwords do not match"); return; }
-    if (!captcha) { setErr("Complete the security check first"); return; }
-    setBusy(true);
-    try { const d = await api<{ role: string; needsConsent: boolean }>("/api/auth/invite", { json: { token, password: f.password, captcha }, silent: true }); window.location.href = homeOf(d.role, d.needsConsent); }
-    catch (x) { setErr((x as Error).message); setBusy(false); setReload((n) => n + 1); }
-  }
-  return (
-    <Shell heading={info?.institution ? `Welcome to the ${info.institution} program.` : "Welcome."} text="Create your password to finish setting up your account. Next time, sign in with your email and this password.">
-      {!info ? (
-        <div className="flex flex-col gap-5">
-          <Title t={err ? "Invitation not valid" : "Checking your invitation…"} s={err || undefined} />
-          {err && <Link href="/sign-in" className="btn-primary text-center">Go to sign in</Link>}
-        </div>
-      ) : (
-        <form onSubmit={submit} className="flex flex-col gap-5">
-          <Title t="Create your password" s={<>For <b>{info.email}</b></>} />
-          <Field label="Password" type="password" required minLength={8} autoComplete="new-password" placeholder="At least 8 characters" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
-          <Field label="Confirm password" type="password" required minLength={8} autoComplete="new-password" value={f.confirm} onChange={(e) => setF({ ...f, confirm: e.target.value })} />
-          <Captcha onChange={setCaptcha} reload={reload} />
-          <Err e={err} />
-          <button className="btn-primary" disabled={busy || !captcha}>{busy ? "Saving…" : "Create password and continue"}</button>
-        </form>
-      )}
-    </Shell>
-  );
-}
-
-// ---------- Daftar ----------
-function RegisterForm() {
-  const [f, setF] = useState({ givenName: "", surname: "", email: "", password: "", confirm: "", code: "" });
-  const [captcha, setCaptcha] = useState<CaptchaValue>(null);
-  const [reload, setReload] = useState(0);
-  const [err, setErr] = useState("");
-  const [busy, setBusy] = useState(false);
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault(); setErr("");
-    if (f.password !== f.confirm) { setErr("The passwords do not match"); return; }
-    if (!captcha) { setErr("Complete the security check first"); return; }
-    setBusy(true);
-    try {
-      const d = await api<{ role: string; needsConsent: boolean }>("/api/auth/register", { json: { givenName: f.givenName, surname: f.surname, email: f.email, password: f.password, code: f.code, captcha }, silent: true });
-      window.location.href = homeOf(d.role, d.needsConsent);
-    } catch (x) { setErr((x as Error).message); setBusy(false); setReload((n) => n + 1); }
-  }
-
-  return (
-    <Shell heading="Create your account." text="Use the institution code from your campus, agency, or company. Your account is ready right away. Make sure your email is correct: password resets and reminders are sent there.">
-      <form onSubmit={submit} className="flex flex-col gap-4">
-        <Title t="Create an account" s="All fields are required." />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Given name" required autoComplete="given-name" value={f.givenName} onChange={set("givenName")} />
-          <Field label="Surname" required autoComplete="family-name" value={f.surname} onChange={set("surname")} />
-        </div>
-        <Field label="Email" type="email" required autoComplete="email" placeholder="name@email.com" value={f.email} onChange={set("email")} />
-        <Field label="Password" type="password" required minLength={8} autoComplete="new-password" placeholder="At least 8 characters" value={f.password} onChange={set("password")} />
-        <Field label="Confirm password" type="password" required minLength={8} autoComplete="new-password" value={f.confirm} onChange={set("confirm")} />
-        <Field label="Institution code" required autoCapitalize="characters" placeholder="Ask your institution" value={f.code} onChange={set("code")} />
-        <Captcha onChange={setCaptcha} reload={reload} />
-        <Err e={err} />
-        <button className="btn-primary" disabled={busy || !captcha}>{busy ? "Creating account…" : "Create account"}</button>
-        <p className="text-center text-sm text-ink-soft">Already have an account? <Link href="/sign-in" className="font-semibold text-brand">Sign in</Link></p>
-      </form>
-    </Shell>
-  );
-}
-
-// ---------- Lupa password ----------
-function ForgotForm() {
-  const [email, setEmail] = useState("");
-  const [captcha, setCaptcha] = useState<CaptchaValue>(null);
-  const [reload, setReload] = useState(0);
-  const [sent, setSent] = useState(false);
-  const [err, setErr] = useState("");
-  const [busy, setBusy] = useState(false);
-  async function submit(e: React.FormEvent) {
-    e.preventDefault(); setErr(""); setBusy(true);
-    try { await api("/api/auth/forgot-password", { json: { email, captcha }, silent: true }); setSent(true); }
-    catch (x) { setErr((x as Error).message); setReload((n) => n + 1); } finally { setBusy(false); }
-  }
-  return (
-    <Shell heading="Forgot your password?" text="We will email you a link to set a new one. The link is valid for 30 minutes.">
-      {sent ? (
-        <div className="flex flex-col gap-5">
-          <Title t="Check your email" s={<>If <b>{email}</b> has an active account, a reset link is on its way. Check your spam folder too.</>} />
-          <Link href="/sign-in" className="btn-primary text-center">Back to sign in</Link>
-        </div>
-      ) : (
-        <form onSubmit={submit} className="flex flex-col gap-5">
-          <Title t="Reset password" s="Enter the email you use to sign in." />
-          <Field label="Email" type="email" required autoComplete="email" placeholder="name@email.com" value={email} onChange={(e) => setEmail(e.target.value)} />
-          <Captcha onChange={setCaptcha} reload={reload} />
-          <Err e={err} />
-          <button className="btn-primary" disabled={busy || !captcha}>{busy ? "Sending…" : "Send reset link"}</button>
-          <p className="text-center text-sm text-ink-soft">Remembered it? <Link href="/sign-in" className="font-semibold text-brand">Sign in</Link></p>
-        </form>
-      )}
-    </Shell>
-  );
-}
-
-// ---------- Reset password ----------
-function ResetForm() {
-  const token = useSearchParams().get("token") ?? "";
-  const [f, setF] = useState({ password: "", confirm: "" });
-  const [done, setDone] = useState(false);
-  const [err, setErr] = useState("");
-  const [busy, setBusy] = useState(false);
-  async function submit(e: React.FormEvent) {
-    e.preventDefault(); setErr("");
-    if (f.password !== f.confirm) { setErr("The passwords do not match"); return; }
-    setBusy(true);
-    try { await api("/api/auth/reset-password", { json: { token, password: f.password } }); setDone(true); }
-    catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
-  }
-  return (
-    <Shell heading="Set a new password." text="Choose a password of at least 8 characters that you do not use elsewhere.">
-      {done ? (
-        <div className="flex flex-col gap-5">
-          <Title t="Password updated" s="You can now sign in with your new password." />
-          <Link href="/sign-in" className="btn-primary text-center">Sign in</Link>
-        </div>
-      ) : !token ? (
-        <div className="flex flex-col gap-5">
-          <Title t="Link not valid" s="Open the link from the reset email, or request a new one." />
-          <Link href="/forgot-password" className="btn-primary text-center">Request a new link</Link>
-        </div>
-      ) : (
-        <form onSubmit={submit} className="flex flex-col gap-5">
-          <Title t="New password" />
-          <Field label="New password" type="password" required minLength={8} autoComplete="new-password" placeholder="At least 8 characters" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
-          <Field label="Confirm new password" type="password" required minLength={8} autoComplete="new-password" value={f.confirm} onChange={(e) => setF({ ...f, confirm: e.target.value })} />
-          <Err e={err} />
-          <button className="btn-primary" disabled={busy}>{busy ? "Saving…" : "Save new password"}</button>
-        </form>
-      )}
-    </Shell>
-  );
-}
-
-export function OtpAuth() { return <Suspense><SignInForm /></Suspense>; }
 export function AdminSignIn() { return <Suspense><SignInForm admin /></Suspense>; }
-export function RegisterPage() { return <Suspense><RegisterForm /></Suspense>; }
-export function ForgotPasswordPage() { return <Suspense><ForgotForm /></Suspense>; }
-export function ResetPasswordPage() { return <Suspense><ResetForm /></Suspense>; }

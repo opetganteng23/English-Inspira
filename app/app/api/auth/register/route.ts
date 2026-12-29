@@ -16,7 +16,7 @@ import { audit } from "@/lib/audit";
 
 const schema = z.object({
   givenName: z.string().trim().min(1, "Enter your given name").max(60),
-  surname: z.string().trim().min(1, "Enter your surname").max(60),
+  surname: z.string().trim().max(60).default(""),
   email: z.email("Invalid email").max(200),
   password: passwordSchema,
   code: z.string().trim().min(3, "Enter your institution code").max(20).transform((s) => s.toUpperCase()),

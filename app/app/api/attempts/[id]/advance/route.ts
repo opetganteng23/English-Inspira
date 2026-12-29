@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireRole, handleError } from "@/lib/rbac";
-import { loadAttempt, advanceSafely } from "@/lib/attempts";
+import { loadAttempt, advanceSafely, beginSection, onBreak } from "@/lib/attempts";
 
 /** Selesaikan section sekarang dan pindah ke berikutnya (tidak bisa kembali). Section terakhir = submit. */
 export async function POST(req: Request, { params }: { params: { id: string } }) {
@@ -13,6 +13,8 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     if (typeof body.fromIdx === "number" && (attempt.status !== "in_progress" || attempt.sectionIdx !== body.fromIdx)) {
       return NextResponse.json({ status: attempt.status, sectionIdx: attempt.sectionIdx, duplicate: true });
     }
+    // Sedang di layar jeda: permintaan ini memulai bagian berikutnya, tidak pernah menutupnya.
+    if (onBreak(attempt)) { await beginSection(attempt); return NextResponse.json({ status: "in_progress", sectionIdx: attempt.sectionIdx, started: true }); }
     // Halaman lama (tanpa fromIdx): bagian yang baru dibuka < 3 detik tidak mungkin diselesaikan manusia, jadi itu permintaan ganda.
     if (typeof body.fromIdx !== "number" && attempt.status === "in_progress" && attempt.sectionIdx > 0 && attempt.sectionStartedAt && Date.now() - +attempt.sectionStartedAt < 3000) {
       return NextResponse.json({ status: attempt.status, sectionIdx: attempt.sectionIdx, duplicate: true });

@@ -10,6 +10,10 @@ import { courseProgressFor } from "./course-progress";
 import { PdfImport } from "@/models/Pdf";
 import { topicStatus } from "./topic-stats";
 import { notify } from "./notify";
+import { doneCount, latestScored, topicRows } from "./practice";
+import { topicName } from "./topic-names";
+import { HARI6_LENGKAP } from "./istilah";
+import { PracticePlan } from "@/models/Practice";
 import { User } from "@/models/User";
 import { ItpRegistration, ItpSession } from "@/models/Itp";
 import { CounselorThread } from "@/models/Counselor";
@@ -86,12 +90,12 @@ export async function generateNarrative(input: EngineInput, userId: string, inst
   if (!model) return fallback("light_kind"); // kuis kecil tanpa model ringan memakai template
   try { await perUser.consume(userId); if (institutionId) await perInst.consume(institutionId); } catch { return fallback("rate_limited"); }
 
-  const system = `${GUARDRAILS}\n${prompt.text}\nSubmit the result with the submit_analysis tool. Topics MUST be exactly from validTopics. Do not write numbers that are not in the data. Write in English.`;
+  const system = `${GUARDRAILS}\n${prompt.text}\nSubmit the result with the submit_analysis tool. Topics MUST be exactly from validTopics. Do not write numbers that are not in the data. Write in English, except the field "indonesian": for each section that has topics, write 2 short sentences plus 2 tips in plain, warm Indonesian ("Anda"), strengths before weaknesses. Keep topic names in English. Never promise a score or a date, never call the participant weak, and do not use em dashes.`;
   const base = `Analysis data (JSON, no identity):\n${JSON.stringify(input)}`;
   let tokensIn = 0, tokensOut = 0, last = "api_error", feedback = "";
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const out = await askClaudeStructured(system, [{ role: "user", content: feedback ? `${base}\n\nThe previous answer was rejected: ${feedback}. Fix it.` : base }], { name: "submit_analysis", description: "Submit the analysis of this participant's result.", schema: analysisResultSchema }, 3000, model);
+      const out = await askClaudeStructured(system, [{ role: "user", content: feedback ? `${base}\n\nThe previous answer was rejected: ${feedback}. Fix it.` : base }], { name: "submit_analysis", description: "Submit the analysis of this participant's result.", schema: analysisResultSchema }, 4500, model);
       tokensIn += out.tokensIn; tokensOut += out.tokensOut;
       const parsed = analysisResultSchema.safeParse(out.input);
       if (!parsed.success) { last = "invalid_output"; feedback = out.truncated ? "the answer was too long; keep every text field short" : `the result does not match the schema (${parsed.error.issues[0]?.path.join(".")}: ${parsed.error.issues[0]?.message})`; continue; }
@@ -115,7 +119,7 @@ async function save(a: AnalysisDoc, n: Narrative, hash: string, promptVersion: s
   });
   if (a.attemptId) {
     await Attempt.updateOne({ _id: a.attemptId }, { aiAnalysis: { status: "ready", ...toLegacy(n.result, n.engine), generatedAt: new Date() } });
-    await notify(a.userId, "analysis_ready", { title: "Your result analysis is ready", href: `/results/${a.attemptId}` }, String(a.attemptId));
+    await notify(a.userId, "analysis_ready", { title: "Analisis hasil tes Anda sudah siap", href: `/results/${a.attemptId}` }, String(a.attemptId));
   }
 }
 
@@ -177,7 +181,7 @@ export async function retryFallbackAnalyses() {
 export async function buildCounselorContext(userId: Types.ObjectId | string): Promise<CounselorContext> {
   await connectDB();
   const [user, attempts, threads, reg, plan, topics] = await Promise.all([
-    User.findById(userId).select("name targetScore goal").lean(),
+    User.findById(userId).select("targetScore goal").lean(),
     // Hasil yang masih ditahan (institusi/jadwal rilis) tidak boleh sampai ke AI Counselor.
     Attempt.find({ userId, status: "submitted", ...releasedFilter() }).sort({ finishedAt: -1 }).limit(5).lean(),
     CounselorThread.find({ userId }).select("actionPlan").lean(),
@@ -189,9 +193,13 @@ export async function buildCounselorContext(userId: Types.ObjectId | string): Pr
   const held = !!(await Attempt.exists({ userId, status: "submitted", releaseAt: { $gt: new Date() } }));
   const latest = await Analysis.findOne({ userId, status: "ready" }).sort({ createdAt: -1 }).select("narrative").lean();
   const narrative = (latest?.narrative as { summary?: string } | undefined)?.summary;
+  const [scored, weekly] = await Promise.all([latestScored(userId), PracticePlan.findOne({ userId, active: true }).sort({ createdAt: -1 }).lean()]);
+  const next = weekly?.sessions.find((s) => !s.doneAt);
   return {
-    name: user?.name ?? null, targetScore: user?.targetScore ?? null, goal: user?.goal ?? null, examDate: session?.date ? session.date.toISOString().slice(0, 10) : null,
-    attempts: attempts.map((a) => ({ kind: a.kind ?? "", date: (a.finishedAt ?? a.startedAt).toISOString().slice(0, 10), scoreEst: a.scoreEst ?? 0, sections: a.sectionScores.map((s) => ({ section: s.section ?? "", scaled: s.scaled ?? 0 })) })),
+    targetScore: user?.targetScore ?? null, goal: user?.goal ?? null, examDate: session?.date ? session.date.toISOString().slice(0, 10) : null,
+    attempts: attempts.map((a) => ({ kind: a.kind ?? "", date: (a.finishedAt ?? a.startedAt).toISOString().slice(0, 10), scoreEst: a.scoreEst ?? 0, sections: a.sectionScores.map((s) => ({ section: s.section ?? "", scaled: s.scaled ?? 0, raw: s.raw ?? 0, total: s.total ?? 0 })) })),
+    topics: topicRows(scored).slice(0, 10).map((t) => ({ topic: t.topic, name: t.name, section: t.section, correct: t.correct, total: t.total })),
+    plan: weekly ? { minutesPerDay: weekly.minutesPerDay ?? 15, done: doneCount(weekly), total: weekly.sessions.length, next: next ? `${HARI6_LENGKAP[next.day]}, ${topicName(next.topic)}` : null } : null,
     weaknesses: topics.map((t) => `${t.topic} (${Math.round(t.score)}%)`),
     // Rencana resmi (sistem/coach) adalah sumber tunggal; AI hanya mengusulkan, tidak mengubahnya (MTS §17).
     openPlan: [...plan.map((p) => p.title), ...threads.flatMap((t) => t.actionPlan.filter((p) => !p.done).map((p) => p.text ?? ""))].slice(0, 10),

@@ -7,7 +7,10 @@ import { useRouter } from "next/navigation";
 import { api } from "@/lib/client";
 import { SecureZone } from "@/components/SecureZone";
 import { GroupAudio } from "@/components/TestAudio";
-import { TestRoomHelp } from "@/components/TestRoomHelp";
+import { BantuanTes } from "@/components/ei/BantuanTes";
+import { Jeda, Selesai, Dialog, type JedaInfo } from "@/components/ei/RuangTes";
+import { namaBagian } from "@/lib/istilah";
+import { pesan } from "@/lib/pesan";
 
 type Q = { id: string; groupId: string | null; stem: string; options: string[]; assetIds?: string[] };
 type G = { id: string; instruction?: string; passageTitle?: string; passageHtml?: string; audio: { id: string; finished: boolean } | null };
@@ -17,12 +20,27 @@ type State = {
   kind?: string; secure?: boolean; screenWatch?: boolean; reached?: number; idleTimeoutSec?: number; remainingSec: number; groups: G[]; questions: Q[]; answers: { qid: string; choice: number | null; flagged: boolean; timeSpentSec?: number }[];
 };
 
-const LABEL: Record<string, string> = { listening: "Listening", structure: "Structure & Written Expression", reading: "Reading" };
 const mmss = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 
+/** ScreenGate dipasang di luar layar soal supaya layar yang dibagikan tidak berhenti saat jeda antarbagian. */
 export default function Ruang({ params }: { params: { id: string } }) {
+  const [watch, setWatch] = useState(false);
+  const credit = useRef<(sec: number) => void>(() => {});
+  return <>{watch && <ScreenGate attemptId={params.id} onCredit={(s) => credit.current(s)} />}<IsiRuang params={params} setWatch={setWatch} credit={credit} /></>;
+}
+
+function IsiRuang({ params, setWatch, credit }: { params: { id: string }; setWatch: (b: boolean) => void; credit: React.MutableRefObject<(sec: number) => void> }) {
   const router = useRouter();
   const [st, setSt] = useState<State | null>(null);
+  const [jeda, setJeda] = useState<JedaInfo | null>(null); // layar jeda di antara dua bagian
+  const [akhir, setAkhir] = useState<{ kind: string; held: boolean } | null>(null); // tes sudah terkirim
+  const [sembunyi, setSembunyi] = useState(false), [besar, setBesar] = useState(false), [bantuan, setBantuan] = useState(false), [keluar, setKeluar] = useState(false);
+  // Keluar dari layar penuh dicatat, jadi peserta perlu jalan kembali yang terlihat (laptop saja).
+  const [penuh, setPenuh] = useState(true);
+  useEffect(() => { const cek = () => setPenuh(isFullscreen()); cek(); return onFullscreenChange(cek); }, []);
+  const [lewati, setLewati] = useState(false); // konfirmasi melewati soal kosong (tes satu arah)
+  useEffect(() => { try { setSembunyi(localStorage.getItem("ei-waktu") === "0"); setBesar(localStorage.getItem("ei-teks") === "1"); } catch { /* penyimpanan tidak tersedia */ } }, []);
+  const ingat = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* */ } };
   const [noticeSeen, setNoticeSeen] = useState<Set<string>>(new Set()); // pemberitahuan mode satu arah per bagian sudah ditutup
   const [ack, setAck] = useState(false); // centang "saya mengerti soal kosong dinilai salah" sebelum menutup bagian
   const advancing = useRef(false);
@@ -31,6 +49,7 @@ export default function Ruang({ params }: { params: { id: string } }) {
   const [ans, setAns] = useState<Record<string, number>>({});
   const [flagged, setFlagged] = useState<Record<string, boolean>>({});
   const [left, setLeft] = useState(0);
+  credit.current = (sec) => setLeft((l) => l + sec);
   const [saved, setSaved] = useState<"ok" | "saving" | "fail">("ok");
   // Koneksi: online / slow (respons > 3 dtk) / offline. Saat offline soal ditutup dan timer di layar berhenti;
   // server mengembalikan waktu yang hilang saat tersambung lagi (lib/conn creditGap, maks 10 menit per bagian).
@@ -92,9 +111,16 @@ export default function Ruang({ params }: { params: { id: string } }) {
   const load = useCallback(async () => {
     try {
       // ?open=1 hanya pada pemuatan pertama halaman: dipakai server untuk menghitung berapa kali tes dibuka (bukan tiap ganti bagian).
-      const d: State = await api(`/api/attempts/${params.id}${opened.current ? "" : "?open=1"}`);
+      const d: State & { kind?: string; held?: boolean } = await api(`/api/attempts/${params.id}${opened.current ? "" : "?open=1"}`);
       opened.current = true;
-      if (d.status === "submitted") return router.replace(`/results/${params.id}`);
+      if (d.status === "submitted") {
+        setWatch(false);
+        if (["placement", "sim", "final"].includes(d.kind ?? "")) { setSt(null); setJeda(null); return setAkhir({ kind: d.kind!, held: !!d.held }); }
+        return router.replace(`/results/${params.id}`);
+      }
+      setWatch(!!d.screenWatch);
+      if ((d.status as string) === "break") { setSt(null); return setJeda(d as unknown as JedaInfo); }
+      setJeda(null);
       if (typeof d.idleTimeoutSec === "number") idleSec.current = d.idleTimeoutSec;
       reachedRef.current = d.secure ? d.reached ?? 0 : 0; reachedDirty.current = false;
       // Setelah refresh, kembali ke soal terakhir yang dibuka (disimpan per section di browser); bila tidak ada, ke soal pertama yang belum dijawab.
@@ -103,9 +129,9 @@ export default function Ruang({ params }: { params: { id: string } }) {
       if (d.secure) start = reachedRef.current;
       else {
         let saved = NaN;
-        try { saved = Number(sessionStorage.getItem(`ei-pos:${params.id}:${d.section.index}`)); } catch { /* penyimpanan tidak tersedia */ }
+        try { saved = Number(localStorage.getItem(`ei-pos:${params.id}:${d.section.index}`) ?? NaN); /* tanpa ?? NaN, null terbaca 0 dan peserta selalu kembali ke soal 1 */ } catch { /* penyimpanan tidak tersedia */ }
         const firstOpen = d.questions.findIndex((x) => !answered.has(x.id));
-        start = Number.isInteger(saved) && saved >= 0 && saved < d.questions.length ? saved : Math.max(0, firstOpen);
+        start = Number.isInteger(saved) && saved >= 0 && saved < d.questions.length ? saved : firstOpen < 0 ? d.questions.length - 1 : firstOpen;
       }
       setSt(d); setCur(start); setLeft(d.remainingSec); setConfirm(false); spent.current = {};
       for (const a of d.answers) if (a.timeSpentSec) spent.current[a.qid] = a.timeSpentSec;
@@ -116,14 +142,14 @@ export default function Ruang({ params }: { params: { id: string } }) {
       setAns({ ...fromServer, ...resend });
       if (Object.keys(resend).length) { Object.keys(resend).forEach((qid) => dirty.current.add(qid)); setTimeout(() => void flushRef.current?.(), 300); }
       setFlagged(Object.fromEntries(d.answers.map((a) => [a.qid, a.flagged])));
-    } catch (e) { setErr((e as Error).message); }
-  }, [params.id, router]);
+    } catch (e) { setErr(pesan(e)); }
+  }, [params.id, router, setWatch]);
   useEffect(() => { load(); }, [load]);
 
   // Simpan nomor soal yang sedang dibuka agar refresh tidak mengembalikan ke soal 1.
   useEffect(() => {
     if (!st || st.secure) return;
-    try { sessionStorage.setItem(`ei-pos:${params.id}:${st.section.index}`, String(cur)); } catch { /* penyimpanan tidak tersedia */ }
+    try { localStorage.setItem(`ei-pos:${params.id}:${st.section.index}`, String(cur)); } catch { /* penyimpanan tidak tersedia */ }
   }, [st, cur, params.id]);
 
   // Lacak soal yang sedang tampil.
@@ -174,7 +200,7 @@ export default function Ruang({ params }: { params: { id: string } }) {
   flushRef.current = flush;
   useEffect(() => { const on = () => void flushRef.current?.(); window.addEventListener("online", on); return () => window.removeEventListener("online", on); }, []);
 
-  const queue = (qid: string) => { dirty.current.add(qid); clearTimeout(timer.current); timer.current = setTimeout(flush, 2000); };
+  const queue = (qid: string) => { dirty.current.add(qid); clearTimeout(timer.current); timer.current = setTimeout(flush, 600); };
 
   // Hitung mundur lokal; sumber kebenaran tetap server (disinkronkan lewat load()).
   useEffect(() => {
@@ -248,236 +274,142 @@ export default function Ruang({ params }: { params: { id: string } }) {
     try {
       const d = await api(`/api/attempts/${params.id}/advance`, { json: { fromIdx }, signal: AbortSignal.timeout(30_000) });
       setBusy(false); advancing.current = false;
-      if (d.status === "submitted") return router.replace(`/results/${params.id}`);
+      void d;
       await load();
     } catch (e) {
       setBusy(false); advancing.current = false;
       // Koneksi putus/terlalu lama: server mungkin sudah memproses. Muat ulang keadaan (hasil / bagian berikut / tetap di sini), jangan layar galat.
-      if (!auto && (e as { status?: number }).status) setErr((e as Error).message); else await load();
+      if (!auto && (e as { status?: number }).status) setErr(pesan(e)); else await load();
     }
   }
 
-  if (err) return <Center><div className="max-w-sm text-center"><p className="text-red-700">{err}</p><button className="btn-outline mt-4" onClick={() => { setErr(""); load(); }}>Reload</button></div></Center>;
-  if (!st) return <Center>Loading test…</Center>;
+  if (err) return <Center><div className="max-w-sm text-center"><p role="alert">{err}</p><button className="ei-btn-blue mt-4" onClick={() => { setErr(""); load(); }}>Coba lagi</button></div></Center>;
+  if (akhir) return <Selesai id={params.id} {...akhir} />;
+  if (jeda) return <Jeda id={params.id} j={jeda} onMulai={load} />;
+  if (!st) return <Center><p role="status">Membuka tes…</p></Center>;
 
   const q = st.questions[cur];
   curQid.current = q?.id ?? null;
   const group = st.groups.find((g) => g.id === q.groupId);
   const last = st.section.index + 1 >= st.section.total;
-  const choose = (i: number) => { setAns((a) => ({ ...a, [q.id]: i })); writePending({ ...readPending(), [q.id]: i }); queue(q.id); };
+  const nama = namaBagian(st.section.name);
+  const N = st.questions.length;
+  const choose = (i: number) => { if (net === "offline") return; setAns((a) => ({ ...a, [q.id]: i })); writePending({ ...readPending(), [q.id]: i }); setSaved("saving"); queue(q.id); };
   const toggleFlag = () => { setFlagged((f) => ({ ...f, [q.id]: !f[q.id] })); queue(q.id); };
   const answered = Object.keys(ans).filter((id) => st.questions.some((x) => x.id === id)).length;
-  const finishLabel = last ? "Submit test" : "Finish section";
   const openConfirm = () => { setAck(false); setConfirm(true); };
   const secure = !!st.secure;
   const noticeKey = `ei-oneway:${params.id}:${st.section.index}`;
-  const showNotice = secure && !noticeSeen.has(noticeKey) && (() => { try { return !sessionStorage.getItem(noticeKey); } catch { return true; } })();
+  const showNotice = secure && st.section.index === 0 && !noticeSeen.has(noticeKey) && (() => { try { return !sessionStorage.getItem(noticeKey); } catch { return true; } })();
   const closeNotice = () => { try { sessionStorage.setItem(noticeKey, "1"); } catch { /* */ } setNoticeSeen((x) => new Set(x).add(noticeKey)); };
   // Pindah soal. Mode aman: hanya maju; soal yang dilewati terkunci, jawaban yang tertunda disimpan sekarang.
   const goNext = async () => {
-    if (!secure) {
-      if (!dirty.current.size) return goTo(cur + 1);
-      if (navBusy) return;
-      setNavBusy(true);
-      try { await flush(); } finally { setNavBusy(false); }
-      return goTo(cur + 1);
-    }
-    if (navBusy) return;
+    if (navBusy || net === "offline") return;
+    if (!secure && !dirty.current.size) return goTo(cur + 1);
     setNavBusy(true);
     // Soal dilewati tanpa memilih: tetap dikirim (pilihan kosong) agar tercatat sengaja dilewati, bukan jawaban yang hilang.
     const here = st.questions[cur]?.id;
-    if (here && ansRef.current[here] == null) dirty.current.add(here);
+    if (secure && here && ansRef.current[here] == null) dirty.current.add(here);
     let ok = false;
     try { ok = await flush(); } finally { setNavBusy(false); }
     // Mode aman: jangan maju sebelum jawaban soal ini tersimpan, karena soal yang dilewati terkunci. Simpanan dicoba ulang otomatis.
-    if (!ok) { setNavWarn(true); return; }
+    if (secure && !ok) return setNavWarn(true);
     setNavWarn(false);
     goTo(cur + 1);
   };
   const goTo = (i: number) => {
-    if (i < 0 || i >= st.questions.length) return;
+    if (i < 0 || i >= N) return;
     if (secure) {
       if (i < reachedRef.current) return;
       if (i > reachedRef.current) { reachedRef.current = i; reachedDirty.current = true; void flush(); }
     }
     setCur(i);
   };
+  // Tombol Lanjut: soal kosong di tes satu arah minta konfirmasi dulu; soal terakhir membuka ringkasan bagian.
+  const lanjut = () => { if (cur === N - 1) return openConfirm(); if (ans[q.id] == null) return setLewati(true); void goNext(); };
   const firstOpen = st.questions.findIndex((x, i) => ans[x.id] == null && (!secure || i >= reachedRef.current));
-  const unanswered = st.questions.length - answered;
-  const lockedBlank = secure ? st.questions.filter((x, i) => ans[x.id] == null && i < reachedRef.current).length : 0; // dilewati, tidak bisa dijawab lagi
-  const canAnswerMore = firstOpen >= 0;
+  const unanswered = N - answered;
+  const offline = net === "offline";
+  const status = offline ? "Menunggu koneksi. Jawaban terakhir dikirim setelah tersambung." : saved === "fail" ? "Menyimpan jawaban. Koneksi Anda lambat, jangan tutup halaman ini." : saved === "saving" || navBusy ? "Menyimpan jawaban" : ans[q.id] == null ? "Pilih satu jawaban" : "Tersimpan";
+  const huruf = besar ? "text-xl" : "text-[17px]";
+  const hdr = "inline-flex min-h-[44px] items-center rounded-[14px] border border-ei-input px-3.5 text-[15px] font-medium text-white hover:bg-white/10";
 
-  const navigator = (
-    <>
-      <div className="grid grid-cols-6 gap-2 sm:grid-cols-8 lg:grid-cols-6">
-        {st.questions.map((x, i) => (
-          <button key={x.id} disabled={secure && i !== cur} onClick={() => { goTo(i); setNavOpen(false); }} aria-label={`Question ${i + 1}${ans[x.id] != null ? ", answered" : ""}${flagged[x.id] ? ", flagged" : ""}`} aria-current={i === cur}
-            className={`h-10 rounded-lg text-sm font-semibold ${i === cur ? "ring-2 ring-brand " : ""}${!secure && flagged[x.id] ? "bg-accent-tint text-accent-dark" : ans[x.id] != null ? "bg-brand text-white" : "bg-canvas text-ink-soft"}`}>{i + 1}</button>
-        ))}
+  const soal = (
+    <section className="flex min-w-0 flex-col gap-5">
+      {group && <GroupAudio kind={st.kind} attemptId={params.id} group={group} />}
+      <h1 lang="en" className={`font-semibold leading-relaxed ${besar ? "text-2xl" : "text-xl"}`}><span className="sr-only">Soal {cur + 1}. </span>{q.stem}</h1>
+      {q.assetIds?.map((a) => (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img key={a} src={`/api/assets/${a}`} alt="Gambar pada soal" className="max-h-72 self-start rounded-2xl border border-ei-border" />
+      ))}
+      <div role="radiogroup" aria-label="Pilihan jawaban" lang="en" className="flex flex-col gap-2.5">
+        {q.options.map((o, i) => {
+          const on = ans[q.id] === i;
+          return (
+            <label key={i} className={`flex min-h-[56px] cursor-pointer items-center gap-3.5 rounded-2xl border-2 px-4 py-3 has-[:focus-visible]:outline has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ei-blue ${huruf} ${on ? "border-ei-blue bg-ei-blue-soft" : "border-ei-input bg-white hover:bg-ei-pale"} ${offline ? "cursor-not-allowed" : ""}`}>
+              <input type="radio" name={q.id} className="h-[22px] w-[22px] shrink-0 accent-[var(--color-blue)]" checked={on} disabled={offline} onChange={() => choose(i)} />
+              <b aria-hidden>{"ABCDEF"[i]}</b><span className="min-w-0">{o}</span>
+            </label>
+          );
+        })}
       </div>
-      <p className="mt-3 text-xs text-ink-soft">{answered} of {st.questions.length} answered · blue = answered{secure ? " · secure mode: one way, use Next to move on" : ", orange = flagged"}</p>
-    </>
+      {!secure && <div className="flex flex-wrap items-center gap-x-5"><button type="button" className="ei-link" aria-pressed={!!flagged[q.id]} onClick={toggleFlag}>{flagged[q.id] ? "Hapus tanda" : "Tandai soal ini"}</button><button type="button" className="ei-link" aria-expanded={navOpen} onClick={() => setNavOpen(!navOpen)}>Daftar soal ({answered} dari {N} terjawab)</button></div>}
+      {!secure && navOpen && <div className="!grid !grid-cols-6 gap-2 sm:!grid-cols-10">{st.questions.map((x, i) => <button key={x.id} type="button" aria-current={i === cur} aria-label={`Soal ${i + 1}${ans[x.id] != null ? ", terjawab" : ""}${flagged[x.id] ? ", ditandai" : ""}`} onClick={() => { goTo(i); setNavOpen(false); }} className={`h-11 rounded-xl border text-[15px] font-semibold ${i === cur ? "border-ei-navy ring-2 ring-ei-navy" : "border-ei-border"} ${flagged[x.id] ? "bg-ei-cream" : ans[x.id] != null ? "bg-ei-blue-soft" : "bg-white"}`}>{i + 1}</button>)}</div>}
+    </section>
   );
 
   return (
     <SecureZone active={secure}>
-      {st.screenWatch && <ScreenGate attemptId={params.id} onCredit={(sec) => setLeft((l) => l + sec)} />}
-      {net === "offline" && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-navy p-4" role="alertdialog" aria-modal="true" aria-label="Connection lost">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 text-center">
-            <div className="mx-auto mb-3 h-10 w-10 animate-spin rounded-full border-4 border-line border-t-brand" aria-hidden />
-            <h2 className="font-display text-xl font-extrabold text-navy">Connection lost</h2>
-            <p className="mt-2 text-sm text-ink-soft">Your timer is paused and your answers are kept on this device. We are reconnecting automatically; the test continues as soon as you are back online.</p>
-            <p className="mt-3 text-xs text-ink-soft">Lost time is given back when you reconnect (up to 10 minutes per section). Try switching to another network or your phone&apos;s hotspot.</p>
-            <button className="btn-outline mt-4" onClick={() => void beat()}>Try again now</button>
+      <div className="flex h-dvh flex-col overflow-clip bg-white text-ei-navy" lang="id">
+        <header className="on-dark z-20 flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 bg-ei-navy px-4 py-2.5 text-white sm:px-8">
+          <div className="min-w-0"><p className="text-lg font-bold leading-snug">{nama}</p><p className="text-[15px] text-ei-on-navy">Soal {cur + 1} dari {N}</p></div>
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            {(!sembunyi || left < 300) && <p className="mr-1 text-right leading-tight" ><span role="timer" aria-label={`Sisa waktu ${mmss(left)}`} className={`ei-num block font-display text-2xl font-bold ${left < 300 ? "text-ei-gold-light" : ""}`}>{mmss(left)}</span><span className="text-sm text-ei-on-navy">{offline ? "waktu dijeda" : "sisa waktu"}</span></p>}
+            <button type="button" className={hdr} aria-pressed={sembunyi} onClick={() => { setSembunyi(!sembunyi); ingat("ei-waktu", sembunyi ? "1" : "0"); }}>{sembunyi ? "Tampilkan waktu" : "Sembunyikan waktu"}</button>
+            <button type="button" className={hdr} aria-pressed={besar} onClick={() => { setBesar(!besar); ingat("ei-teks", besar ? "0" : "1"); }}>{besar ? "Perkecil teks" : "Perbesar teks"}</button>
+            {!penuh && <span className="hidden md:block"><button type="button" className={hdr} onClick={() => void enterFullscreen()}>Layar penuh</button></span>}
+            <button type="button" className={`${hdr} font-semibold`} aria-expanded={bantuan} onClick={() => setBantuan(!bantuan)}>Bantuan</button>
+            <button type="button" className={hdr} onClick={() => setKeluar(true)}>Keluar</button>
           </div>
-        </div>
-      )}
-    <div className="relative flex h-dvh flex-col overflow-clip">
-      {showWorking && (
-        <div role="status" aria-live="polite" className="fixed inset-x-0 bottom-20 z-40 mx-auto flex w-[calc(100%-2rem)] max-w-md items-center gap-3 rounded-xl bg-navy px-4 py-3 text-sm text-white shadow-lg">
-          <span className="h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-white/30 border-t-white" aria-hidden />
-          <span>
-            <b className="block">{busy ? (st.section.index + 1 >= st.section.total ? "Submitting your test…" : "Moving to the next section…") : saved === "fail" ? "Connection is slow, still saving…" : "Saving your answer…"}</b>
-            <span className="text-xs text-mist">Please wait. Do not refresh or close this page; it retries automatically.</span>
-          </span>
-        </div>
-      )}
-      <header className="z-20 flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 bg-navy px-4 py-2.5 text-white sm:px-6">
-        <div className="min-w-0">
-          <p className="truncate font-display text-sm font-extrabold sm:text-base">{st.testName}</p>
-          <p className="truncate text-xs text-mist">Section {st.section.index + 1}/{st.section.total} · {LABEL[st.section.name]}</p>
-        </div>
-        <div className="flex items-center gap-3 text-sm">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-navy-700 px-2.5 py-1 text-xs font-semibold" role="status" aria-label={`Connection: ${net}`} title={net === "online" ? "Connected to the server" : net === "slow" ? "The connection is slow; answers may take longer to save" : "No connection; the timer is paused"}>
-            <span className="flex h-3 items-end gap-[2px]" aria-hidden>{[1, 2, 3, 4].map((b) => { const bars = net === "offline" ? 0 : rtt == null ? 3 : rtt < 200 ? 4 : rtt < 600 ? 3 : rtt < 1500 ? 2 : 1; return <span key={b} className={`w-[3px] rounded-sm ${b <= bars ? (bars >= 3 ? "bg-emerald-400" : bars === 2 ? "bg-amber-400" : "bg-red-400") : "bg-white/25"}`} style={{ height: `${b * 25}%` }} />; })}</span>
-            {net === "offline" ? "Offline" : net === "slow" ? "Slow" : "Online"}{net !== "offline" && rtt != null && <span className="font-normal tabular-nums text-mist">{rtt} ms</span>}
-          </span>
-          <span className={`hidden sm:inline ${saved === "fail" ? "text-orange-300" : "text-mist"}`}>{saved === "saving" ? "Saving…" : saved === "fail" ? "Save failed, retrying" : "Saved automatically"}</span>
-          <span className={`rounded-lg px-3 py-1.5 font-display text-lg font-extrabold ${left < 60 ? "bg-accent" : "bg-navy-700"}`} role="timer" aria-label="Section time remaining">{mmss(left)}</span>
-          <TestRoomHelp />
-          <button className="hidden rounded-lg border border-white/40 px-3 py-1.5 text-xs md:block" onClick={() => enterFullscreen()}>Fullscreen</button>
-        </div>
-        {saved === "fail" && <p className="basis-full text-xs text-orange-300 sm:hidden">Save failed, retrying…</p>}
-      </header>
+        </header>
+        <div role="progressbar" aria-label="Soal yang sudah dibuka di bagian ini" aria-valuemin={0} aria-valuemax={N} aria-valuenow={cur + 1} className="h-1.5 shrink-0 bg-ei-track"><div className="h-full bg-ei-gold" style={{ width: `${((cur + 1) / N) * 100}%` }} /></div>
+        {offline && <div role="alert" className="shrink-0 bg-ei-danger-tint px-4 py-3 sm:px-8"><b>Koneksi terputus. Jangan tutup halaman ini.</b> Jawaban Anda aman dan waktu dijeda. Kami sedang mencoba menyambung kembali; waktu yang hilang dikembalikan sampai 10 menit per bagian. <button type="button" className="min-h-[44px] font-semibold underline" onClick={() => void beat()}>Coba sekarang</button></div>}
+        {!offline && left > 0 && left < 300 && <p role="status" className="shrink-0 bg-ei-cream px-4 py-2.5 sm:px-8"><b>Waktu tersisa kurang dari 5 menit.</b> Jawab dulu soal yang Anda yakini.</p>}
+        {bantuan && <BantuanTes soal={`${nama}, soal ${cur + 1} dari ${N}`} koneksi={offline ? "terputus" : net === "slow" ? "lambat" : `tersambung${rtt != null ? ` (${rtt} ms)` : ""}`} onTutup={() => setBantuan(false)} />}
 
-      <div ref={scrollArea} className="min-h-0 flex-1 overflow-y-auto overscroll-contain"><div className="mx-auto grid w-full max-w-6xl gap-4 p-3 sm:p-5 lg:grid-cols-[1fr_280px] lg:items-start">
-        <main className="flex min-w-0 flex-col gap-4">
-          {group && <GroupAudio kind={st.kind} attemptId={params.id} group={group} />}
-          {group?.passageHtml && (
-            <article ref={passageBox} className="card max-h-[40dvh] overflow-y-auto lg:max-h-[60dvh]">
-              <h3 className="mb-2 font-display font-extrabold text-navy">{group.passageTitle}</h3>
-              {/* passageHtml disanitasi di server saat disimpan */}
-              <div className="prose-ei" dangerouslySetInnerHTML={{ __html: group.passageHtml }} />
-            </article>
-          )}
-          <section className="card">
-            <p className="text-sm text-ink-soft">Question {cur + 1} of {st.questions.length}</p>
-            <h2 className="mt-2 text-lg font-medium leading-relaxed">{q.stem}</h2>
-            {q.assetIds?.map((a) => (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img key={a} src={`/api/assets/${a}`} alt="Question image" className="mt-3 max-h-72 rounded-lg border border-line" />
-            ))}
-            <div role="radiogroup" aria-label="Answer options" className="mt-5 flex flex-col gap-3">
-              {q.options.map((o, i) => (
-                <button key={i} role="radio" aria-checked={ans[q.id] === i} onClick={() => choose(i)}
-                  className={`flex min-h-[52px] items-center gap-3 rounded-xl border-[1.5px] px-4 py-3 text-left transition ${ans[q.id] === i ? "border-brand bg-brand-tint" : "border-line-strong hover:border-brand"}`}>
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-line-strong text-sm font-semibold">{"ABCDEF"[i]}</span><span className="min-w-0">{o}</span>
-                </button>
-              ))}
+        <main ref={scrollArea} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          {group?.passageHtml ? (
+            <div className="mx-auto grid w-full max-w-[1240px] gap-6 px-4 py-6 sm:px-8 lg:h-full lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)]">
+              <article ref={passageBox} tabIndex={0} aria-label="Bacaan" lang="en" className={`prose-ei max-h-[45dvh] overflow-y-auto rounded-2xl bg-ei-pale p-6 leading-relaxed lg:max-h-none ${huruf}`}>
+                {group.passageTitle && <h2 className="!mt-0 font-bold">{group.passageTitle}</h2>}
+                {/* passageHtml disanitasi di server saat disimpan */}
+                <div dangerouslySetInnerHTML={{ __html: group.passageHtml }} />
+              </article>
+              <div className="min-w-0 lg:overflow-y-auto lg:pr-1">{soal}</div>
             </div>
-            <div className="mt-5 flex items-center justify-between">
-              {secure ? <span /> : <button onClick={toggleFlag} className="min-h-[44px] text-sm font-semibold text-accent-dark">{flagged[q.id] ? "★ Flagged" : "☆ Flag question"}</button>}
-              {!secure && <button className="btn-outline hidden lg:inline-flex" onClick={() => openConfirm()}>{finishLabel}</button>}
-            </div>
-          </section>
-          <p className="text-xs text-ink-soft">{secure ? "Secure mode: you cannot go back to previous questions. Answer each question before pressing Next." : "After finishing a section, you cannot return to it."}</p>
+          ) : <div className="mx-auto w-full max-w-[720px] px-4 py-6">{soal}</div>}
         </main>
 
-        <aside className="sticky top-3 hidden max-h-[calc(100dvh-8rem)] overflow-y-auto rounded-2xl border border-line bg-white p-4 lg:block">
-          <h3 className="mb-3 font-display font-extrabold text-navy">Question navigator</h3>
-          {navigator}
-        </aside>
-      </div></div>
-
-      {/* Mobile/tablet: navigator lipat + bilah navigasi tetap di bawah */}
-      <div className="z-20 shrink-0 border-t border-line bg-white lg:hidden">
-        {navOpen && <div className="max-h-[45vh] overflow-y-auto border-b border-line p-4">{navigator}{(!secure || cur === st.questions.length - 1) && <button className="btn-outline mt-3 w-full" onClick={() => { setNavOpen(false); openConfirm(); }}>{finishLabel}</button>}</div>}
-        <div className="flex items-center gap-2 p-3">
-          {!secure && <button className="btn-outline !px-4" disabled={cur === 0} onClick={() => goTo(cur - 1)} aria-label="Previous question">Previous</button>}
-          <button className="btn-outline flex-1" onClick={() => setNavOpen(!navOpen)} aria-expanded={navOpen}>{cur + 1}/{st.questions.length} · {answered} answered</button>
-          {cur < st.questions.length - 1
-            ? <>{navWarn && saved !== "ok" && <span role="alert" className="text-xs font-semibold text-red-700">Your answer is not saved yet (connection). Do not reload; it retries automatically. Click Next again.</span>}<button className="btn-solid !px-5" disabled={navBusy} onClick={() => void goNext()} aria-label="Next question">{navBusy ? "Saving…" : "Next"}</button></>
-            : <button className="btn-accent !px-4" onClick={() => openConfirm()}>{finishLabel}</button>}
-        </div>
-      </div>
-      <div className="mx-auto hidden w-full max-w-6xl shrink-0 items-center justify-between border-t border-line bg-white px-6 py-3 lg:flex">
-        {secure ? <span className="text-sm text-ink-soft">Secure mode: no going back</span> : <button className="btn-outline" disabled={cur === 0} onClick={() => goTo(cur - 1)}>Previous</button>}
-        {cur < st.questions.length - 1 ? <button className="btn-solid" disabled={navBusy} onClick={() => void goNext()}>{navBusy ? "Saving…" : "Next"}</button> : <button className="btn-accent" onClick={() => openConfirm()}>{finishLabel}</button>}
-      </div>
-
-      {showNotice && !confirm && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4">
-          <div role="dialog" aria-modal="true" aria-label="One-way section" className="w-full max-w-md rounded-t-2xl bg-white p-6 sm:rounded-2xl">
-            <p className="text-xs font-semibold tracking-wider text-brand">SECTION {st.section.index + 1} OF {st.section.total} · {(LABEL[st.section.name] ?? st.section.name).toUpperCase()}</p>
-            <h3 className="mt-1 font-display text-xl font-extrabold text-navy">This section is one way</h3>
-            <ul className="mt-3 flex list-disc flex-col gap-1.5 pl-5 text-sm text-ink">
-              <li>You cannot go back to a previous question.</li>
-              <li><b>Choose an answer before pressing Next.</b> A question you skip cannot be answered later and is scored as wrong.</li>
-              <li>Press <b>Finish section</b> only on the last question, after answering it.</li>
-              {st.section.name === "listening" && <li>Each audio plays <b>once</b>. Answer while or right after it plays.</li>}
-            </ul>
-            <button className="btn-solid mt-5 w-full" onClick={closeNotice}>I understand, start</button>
+        <footer className="z-20 flex shrink-0 items-center justify-between gap-4 border-t border-ei-border bg-white px-4 py-3 sm:px-8">
+          <p role="status" aria-live="polite" className="min-w-0 font-medium">{navWarn && saved !== "ok" ? "Jawaban belum tersimpan. Kami mencoba lagi otomatis, lalu tekan Lanjut." : showWorking && busy ? "Mengirim jawaban Anda. Jangan tutup halaman ini." : status}</p>
+          <div className="flex shrink-0 gap-2">
+            {!secure && <button type="button" className="ei-btn-line !min-h-[52px]" disabled={cur === 0} onClick={() => goTo(cur - 1)}>Sebelumnya</button>}
+            <button type="button" aria-disabled={offline || navBusy || busy} className={`ei-btn min-h-[52px] min-w-[120px] ${ans[q.id] == null || offline ? "bg-ei-track text-ei-navy" : "bg-ei-blue text-white hover:bg-ei-navy"} ${offline ? "cursor-not-allowed" : ""}`} onClick={() => { if (!offline && !navBusy && !busy) lanjut(); }}>{cur === N - 1 ? (last ? "Kirim tes" : `Selesaikan ${nama}`) : "Lanjut"}</button>
           </div>
-        </div>
-      )}
-      {confirm && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4">
-          <div role="dialog" aria-modal="true" aria-label="Confirm" className="w-full max-w-md rounded-t-2xl bg-white p-6 sm:rounded-2xl">
-            <h3 className="font-display text-xl font-extrabold text-navy">{last ? "Submit the test?" : "Finish this section?"}</h3>
-            <p className="mt-2 text-sm text-ink-soft">
-              {unanswered > 0 ? `${unanswered} question${unanswered === 1 ? " is" : "s are"} unanswered and will be scored as wrong. ` : "All questions answered. "}
-              {secure && canAnswerMore ? "Choose Cancel to stay on the current question. " : ""}{secure && lockedBlank > 0 ? `${lockedBlank === unanswered ? (lockedBlank === 1 ? "It was" : "They were") : `${lockedBlank} of them ${lockedBlank === 1 ? "was" : "were"}`} skipped earlier and can no longer be answered (secure mode). ` : ""}
-              {last ? "After submitting, your answers cannot be changed." : "You cannot return to this section."}
-            </p>
-            {st.questions.length - answered > 0 && (
-              <div className="mt-3">
-                <p className="text-xs font-semibold uppercase text-ink-soft">Unanswered</p>
-                <div className="mt-1.5 flex max-h-28 flex-wrap gap-1.5 overflow-y-auto">
-                  {st.questions.map((x, i) => (ans[x.id] == null ? secure ? <span key={x.id} className="inline-flex h-9 min-w-[36px] items-center justify-center rounded-lg border border-accent bg-accent-tint px-2 text-sm font-semibold text-accent-dark">{i + 1}</span> : <button key={x.id} type="button" onClick={() => { goTo(i); setConfirm(false); setNavOpen(false); }} className="h-9 min-w-[36px] rounded-lg border border-accent bg-accent-tint px-2 text-sm font-semibold text-accent-dark disabled:cursor-not-allowed disabled:opacity-50" aria-label={`Go to question ${i + 1}`}>{i + 1}</button> : null))}
-                </div>
-              </div>
-            )}
-            {unanswered > 0 && (
-              <label className="mt-4 flex items-start gap-2 rounded-lg bg-red-50 p-3 text-sm text-red-800">
-                <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0" checked={ack} onChange={(e) => setAck(e.target.checked)} />
-                <span>I understand that {unanswered} unanswered question{unanswered === 1 ? "" : "s"} will be scored as wrong and I cannot come back to {last ? "the test" : "this section"}.</span>
-              </label>
-            )}
-            <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:justify-end">
-              {unanswered > 0 && canAnswerMore && !secure ? (
-                <>
-                  <button disabled={busy || !ack} onClick={() => next()} className="btn-outline order-2 !border-red-300 !text-red-700 disabled:opacity-50 sm:order-1">{busy ? "Processing…" : last ? "Submit anyway" : "Finish section anyway"}</button>
-                  <button onClick={() => { goTo(firstOpen); setConfirm(false); }} className="btn-solid order-1 sm:order-2">Go back and answer</button>
-                </>
-              ) : unanswered > 0 ? (
-                <>
-                  <button onClick={() => setConfirm(false)} className="btn-outline">Cancel</button>
-                  <button disabled={busy || !ack} onClick={() => next()} className="btn-solid disabled:opacity-50">{busy ? "Processing…" : last ? "Submit test" : "Finish section"}</button>
-                </>
-              ) : (
-                <>
-                  <button onClick={() => setConfirm(false)} className="btn-outline">{secure ? "Cancel" : "Back"}</button>
-                  <button disabled={busy} onClick={() => next()} className="btn-solid">{busy ? "Processing…" : last ? "Submit test" : "Finish section"}</button>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+        </footer>
+
+        {lewati && <Dialog judul="Lanjut tanpa menjawab?" onTutup={() => setLewati(false)} aksi={<><button type="button" className="ei-btn-blue" autoFocus onClick={() => setLewati(false)}>Jawab dulu</button><button type="button" className="ei-btn-line !min-h-[52px]" onClick={() => { setLewati(false); void goNext(); }}>Lewati soal ini</button></>}>Anda belum memilih jawaban. {secure ? "Soal ini tidak bisa dibuka lagi setelah Anda melanjutkan." : "Anda masih bisa kembali ke soal ini selama bagian ini belum selesai."}</Dialog>}
+        {keluar && <Dialog judul="Keluar dari tes?" onTutup={() => setKeluar(false)} aksi={<><button type="button" className="ei-btn-blue" autoFocus onClick={() => setKeluar(false)}>Tetap mengerjakan</button><button type="button" className="ei-btn-line !min-h-[52px]" onClick={async () => { await flush(); dirty.current.clear(); router.push(st.kind === "quiz" || st.kind === "section" ? "/learn" : "/tests"); }}>Simpan dan keluar</button></>}>Jawaban Anda tersimpan dan tes bisa dilanjutkan dari Tes saya. Waktu yang terpakai selama Anda pergi dikembalikan paling banyak 10 menit per bagian, jadi segera kembali.</Dialog>}
+        {showNotice && !confirm && <Dialog judul="Tes ini satu arah" onTutup={closeNotice} aksi={<button type="button" className="ei-btn-blue" autoFocus onClick={closeNotice}>Mengerti, mulai</button>}><ul className="flex list-disc flex-col gap-2 pl-5"><li>Anda tidak bisa kembali ke soal sebelumnya.</li><li>Pilih jawaban dulu sebelum menekan Lanjut. Soal kosong dihitung salah.</li>{st.section.name === "listening" && <li>Setiap audio hanya diputar satu kali.</li>}<li>Di antara dua bagian ada jeda sebentar.</li></ul></Dialog>}
+        {confirm && <Dialog judul={last ? "Kirim tes Anda?" : `Selesaikan ${nama}?`} onTutup={() => setConfirm(false)} aksi={<>
+          {unanswered > 0 && firstOpen >= 0 ? <><button type="button" className="ei-btn-blue" onClick={() => { if (!secure) goTo(firstOpen); setConfirm(false); }}>{secure ? "Kembali ke soal ini" : "Jawab yang kosong"}</button><button type="button" className="ei-btn-line !min-h-[52px]" disabled={busy || !ack} onClick={() => next()}>{busy ? "Mengirim…" : last ? "Tetap kirim" : "Tetap selesaikan"}</button></>
+            : <><button type="button" className="ei-btn-blue" disabled={busy || (unanswered > 0 && !ack)} onClick={() => next()}>{busy ? "Mengirim…" : last ? "Kirim tes" : "Selesaikan bagian"}</button><button type="button" className="ei-btn-line !min-h-[52px]" onClick={() => setConfirm(false)}>Batal</button></>}</>}>
+          <p>{unanswered > 0 ? <><b>{answered} dari {N} soal terjawab.</b> {unanswered} soal kosong dihitung salah. </> : <><b>Semua {N} soal sudah terjawab.</b> </>}{last ? "Setelah dikirim, jawaban tidak bisa diubah." : "Anda tidak bisa kembali ke bagian ini."}</p>
+          {unanswered > 0 && <label className="mt-3 flex min-h-[44px] items-center gap-3"><input type="checkbox" className="ei-check" checked={ack} onChange={(e) => setAck(e.target.checked)} />Saya mengerti {unanswered} soal akan dikirim kosong</label>}
+        </Dialog>}
+      </div>
     </SecureZone>
   );
 }
 
-const Center = ({ children }: { children: React.ReactNode }) => <div className="flex min-h-dvh items-center justify-center p-6 text-ink-soft">{children}</div>;
+const Center = ({ children }: { children: React.ReactNode }) => <div lang="id" className="flex min-h-dvh items-center justify-center bg-white p-6 text-ei-navy">{children}</div>;

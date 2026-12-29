@@ -14,11 +14,11 @@ const SKILLS = ["listening", "structure", "reading"];
 type AudioRow = { id: string; title: string; durationSec: number; inUse: boolean };
 type Form = {
   id?: string; section: string; type: string; groupId: string; stem: string; options: string[]; answerKey: number;
-  explanation: string; tags: { skill: string; topic: string }[]; difficulty: string; status: string; assetIds: string[]; source: string;
+  explanation: string; hint: string; tags: { skill: string; topic: string }[]; difficulty: string; status: string; assetIds: string[]; source: string;
 };
 
 const SECTION: Record<string, string> = { listening: "Listening", structure: "Structure & WE", reading: "Reading" };
-const empty = (section = "structure"): Form => ({ section, type: "", groupId: "", stem: "", options: ["", "", "", ""], answerKey: 0, explanation: "", tags: [], difficulty: "medium", status: "draft", assetIds: [], source: "" });
+const empty = (section = "structure"): Form => ({ section, type: "", groupId: "", stem: "", options: ["", "", "", ""], answerKey: 0, explanation: "", hint: "", tags: [], difficulty: "medium", status: "draft", assetIds: [], source: "" });
 const json = (body: unknown) => ({ headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
 async function api(url: string, init?: RequestInit) {
@@ -60,7 +60,7 @@ export default function BankSoal() {
   async function edit(id: string) {
     try {
       const q = await api(`/api/admin/questions/${id}`);
-      setForm({ id, section: q.section, type: q.type, groupId: q.groupId ?? "", stem: q.stem, options: q.options, answerKey: q.answerKey, explanation: q.explanation ?? "", tags: (q.tags ?? []).map((t: { skill: string; topic: string }) => ({ skill: t.skill, topic: t.topic })), difficulty: q.difficulty, status: q.status, source: q.source ?? "", assetIds: q.assetIds ?? [] });
+      setForm({ id, section: q.section, type: q.type, groupId: q.groupId ?? "", stem: q.stem, options: q.options, answerKey: q.answerKey, explanation: q.explanation ?? "", hint: q.hint ?? "", tags: (q.tags ?? []).map((t: { skill: string; topic: string }) => ({ skill: t.skill, topic: t.topic })), difficulty: q.difficulty, status: q.status, source: q.source ?? "", assetIds: q.assetIds ?? [] });
     } catch (e) { setErr((e as Error).message); }
   }
   async function setStatus(id: string, status: "published" | "draft") {
@@ -182,7 +182,7 @@ function Editor({ form, types, onTypesChanged, onClose, onSaved, onNewGroup }: {
     try {
       const body = {
         section: v.section, type: v.type, groupId: v.groupId || null, stem: v.stem, options: v.options, answerKey: v.answerKey,
-        explanation: v.explanation || undefined, tags: v.tags.filter((t) => t.skill.trim() && t.topic.trim()), difficulty: v.difficulty, status: v.status, assetIds: v.assetIds, source: v.source || undefined,
+        explanation: v.explanation || undefined, hint: v.hint.trim(), tags: v.tags.filter((t) => t.skill.trim() && t.topic.trim()), difficulty: v.difficulty, status: v.status, assetIds: v.assetIds, source: v.source || undefined,
       };
       const d = await api(v.id ? `/api/admin/questions/${v.id}` : "/api/admin/questions", { method: v.id ? "PATCH" : "POST", ...json(body) });
       if (d.usedInTest) alert("This question is used by a test. Changing the key or options affects future test scores; saved results are not recalculated.");
@@ -225,6 +225,7 @@ function Editor({ form, types, onTypesChanged, onClose, onSaved, onNewGroup }: {
         </fieldset>
         <Label t="Source / usage rights (optional)"><input className="field font-normal" maxLength={200} placeholder="e.g. written in-house, adapted from ..." value={v.source} onChange={(e) => set("source", e.target.value)} /></Label>
         <Label t="Explanation"><textarea className="field h-20 py-2 font-normal" value={v.explanation} onChange={(e) => set("explanation", e.target.value)} /></Label>
+        <Label t="Practice hint (optional, Indonesian, shown only in Latihan before answering)"><input className="field font-normal" maxLength={300} placeholder="e.g. Cari subjek dan kata kerja utamanya dulu." value={v.hint} onChange={(e) => set("hint", e.target.value)} /></Label>
         <div className="grid gap-4 sm:grid-cols-2">
           <Label t="Difficulty"><select className="field" value={v.difficulty} onChange={(e) => set("difficulty", e.target.value)}><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option></select></Label>
           <Label t="Status"><select className="field" value={v.status} onChange={(e) => set("status", e.target.value)}><option value="draft">Draft</option><option value="review">Review</option><option value="published">Published</option><option value="archived">Archived</option></select></Label>

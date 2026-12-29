@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { connectDB } from "@/lib/db";
-import { getCurrentUser } from "@/lib/auth";
+import { getSignedInUser } from "@/lib/auth";
 import { handleError, HttpError } from "@/lib/rbac";
 import { limit, clientIp } from "@/lib/ratelimit";
 import { createTicket, STATUS_LABEL, CATEGORY } from "@/lib/support";
@@ -13,13 +13,13 @@ export const dynamic = "force-dynamic";
 /** Tiket milik pengguna yang login (My tickets). */
 export async function GET() {
   try {
-    const user = await getCurrentUser();
+    const user = await getSignedInUser();
     if (!user) throw new HttpError(401, "Sign in first");
     await connectDB();
     const list = await Ticket.find({ $or: [{ userId: user._id }, { email: user.email.toLowerCase() }] }).sort({ updatedAt: -1 }).limit(50).select("number category status urgent messages updatedAt createdAt lastStaffAt lastUserAt").lean();
     return NextResponse.json({
       tickets: list.map((t) => ({
-        id: String(t._id), number: t.number, category: CATEGORY[t.category]?.label ?? t.category, status: t.status, statusLabel: STATUS_LABEL[t.status], urgent: !!t.urgent,
+        id: String(t._id), number: t.number, categoryKey: t.category, category: CATEGORY[t.category]?.label ?? t.category, status: t.status, statusLabel: STATUS_LABEL[t.status], urgent: !!t.urgent,
         preview: t.messages[t.messages.length - 1]?.body.slice(0, 140) ?? "", unread: !!t.lastStaffAt && (!t.lastUserAt || t.lastStaffAt > t.lastUserAt), updatedAt: t.updatedAt,
       })),
     });
@@ -41,9 +41,11 @@ const schema = z.object({
 /** Kirim tiket. Nama, email, dan kendala wajib (8.2). Bisa tanpa login (dari halaman sign-in); dibatasi per IP dan per email. */
 export async function POST(req: Request) {
   try {
-    const p = schema.safeParse(await req.json().catch(() => ({})));
+    const user = await getSignedInUser();
+    const raw = await req.json().catch(() => ({}));
+    // Pengguna yang sudah masuk: nama dan email diambil dari akunnya, formulirnya tidak menanyakan lagi.
+    const p = schema.safeParse(user ? { ...raw, name: user.name && user.name.length > 1 ? user.name : "Peserta", email: user.email } : raw);
     if (!p.success) throw new HttpError(400, p.error.issues[0]?.message ?? "Check the form");
-    const user = await getCurrentUser();
     await limit("supportIp", clientIp(req));
     await limit("supportEmail", (user?.email ?? p.data.email).toLowerCase());
     const t = await createTicket({

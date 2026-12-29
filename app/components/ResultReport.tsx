@@ -6,7 +6,6 @@ import { api } from "@/lib/client";
 import { useApi } from "@/lib/useApi";
 import { useFeatures } from "@/lib/useFeatures";
 import { Loading, ErrorNote, HBars, Donut, OutcomeBars, RadarChart, SpeedScatter, ThirdsBars, LineChart } from "@/components/Charts";
-import { CounselorPanel } from "@/components/CounselorPanel";
 import { buildBreakdown, partLabel, typeLabel } from "@/lib/breakdown";
 
 type Sec = { section: string; raw: number; total: number; scaled: number };
@@ -297,7 +296,6 @@ export function ResultReport({ attemptId, staffBase }: { attemptId: string; staf
             <div className="mt-3"><HBars max={100} unit="%" rows={bd.rows.map((t) => ({ label: `${t.topic}${t.few ? " (few questions)" : ""}`, value: Math.round(t.score), sub: `${t.correct}/${t.total}${t.delta != null ? ` · ${fmtDelta(t.delta)}% vs previous` : ""}` }))} /></div>
           </section>
         )}
-        {!staff && <CounselorPanel attemptId={params.id} />}
       </div>
 
       <section className="card">

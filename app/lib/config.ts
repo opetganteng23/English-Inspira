@@ -27,6 +27,16 @@ export const PARAM_SCHEMAS = {
   pdf_retention_days: z.number().int().min(1).max(3650), // file PDF asli dihapus setelah ini; nilai terverifikasi tetap
   analysis_prompt: z.object({ version: z.string().min(1).max(40), text: z.string().min(20).max(4000) }), // prompt analisis berversi (MTS §13.5)
   narrative_template: z.object({ summary: z.string().max(600), strong: z.string().max(300), weak: z.string().max(300), gap: z.string().max(300), suggestion: z.string().max(300) }), // narasi cadangan
+  // Aturan berlabel "Asumsi" di buku handoff (Tabel 6.1) dan keputusan yang masih terbuka (Tabel 10.2): ubah di sini, bukan di kode.
+  program_rules: z.object({
+    loginMaxFails: z.number().int().min(3).max(20), resendSec: z.number().int().min(30).max(600),
+    sessionsToUnlockSim: z.number().int().min(0).max(6), simMaxAttempts: z.number().int().min(0).max(50),
+    officialNeedsTarget: z.boolean(), questionsPerSession: z.number().int().min(1).max(10),
+    counselorBeforeResult: z.boolean(), accessWarnDays: z.array(z.number().int().min(1).max(60)).max(5),
+    helpReplyText: z.string().max(120), certificateIssuer: z.string().max(120),
+    // L-13. Bawaan ditulis di sini juga, supaya aturan yang sudah tersimpan sebelum ada cek identitas tetap terbaca.
+    identityCheck: z.boolean().default(true), identityRetentionDays: z.number().int().min(1).max(365).default(30),
+  }),
 } as const;
 export type ParamKey = keyof typeof PARAM_SCHEMAS;
 
@@ -49,7 +59,7 @@ export const PARAM_DEFAULTS: { [K in ParamKey]: z.infer<(typeof PARAM_SCHEMAS)[K
   class_auto: { enabled: true, size: 70 },
   pdf_retention_days: 180, // placeholder retensi (MTS §25)
   analysis_prompt: {
-    version: "v2",
+    version: "v3",
     text: "You are an EPTA (English Proficiency Test & Analytics) learning analyst. Interpret the given numbers: strengths, weaknesses, error patterns, likely causes (concept not yet solid, hesitation from frequently changing answers, or rushing), priorities, and suggestions for next steps. Use ONLY topics from validTopics and ONLY numbers present in the data. Do not invent new numbers. Write in English.",
   },
   // Placeholder: {level} {score} {strong} {weak} {gap} {next}
@@ -59,6 +69,10 @@ export const PARAM_DEFAULTS: { [K in ParamKey]: z.infer<(typeof PARAM_SCHEMAS)[K
     weak: "Topics to strengthen: {weak}.",
     gap: "Gap to the {next} level: {gap} points.",
     suggestion: "Do exercises and materials on {weak}, then retake a test to see your progress.",
+  },
+  program_rules: {
+    loginMaxFails: 5, resendSec: 60, sessionsToUnlockSim: 6, simMaxAttempts: 0, officialNeedsTarget: true, questionsPerSession: 3,
+    counselorBeforeResult: true, accessWarnDays: [14, 7, 1], helpReplyText: "", certificateIssuer: "", identityCheck: true, identityRetentionDays: 30,
   },
 };
 
@@ -81,7 +95,11 @@ export const PARAM_HELP: Record<ParamKey, string> = {
   pdf_retention_days: "How long the original PDF file is kept (days). After that the file is deleted automatically; verified scores remain. PLACEHOLDER: agree with partners.",
   analysis_prompt: "Claude analysis prompt (versioned). Change the version whenever you change the text so older results remain traceable.",
   narrative_template: "Fallback narrative when Claude is unavailable. Placeholders: {level} {score} {strong} {weak} {gap} {next}.",
+  program_rules: "Participant program rules (assumptions A-02, A-04, A-14 to A-21 and open decisions K-01 to K-09 in the handoff book): wrong passwords before an account locks, seconds before a code or link can be resent, practice sessions that open the simulation, simulation attempt limit (0 = unlimited), whether the official test waits for the target score, questions per practice session, whether AI Counselor opens before results, days before access ends when a reminder email is sent, the reply time promised in Help (empty = no promise), the certificate issuer name, whether official tests need an identity check (ID photo and face photo) before they start, and how many days after capture those photos are deleted.",
 };
+
+/** Aturan program untuk peserta (nilai Asumsi di buku handoff). */
+export const programRules = () => getParam("program_rules");
 
 export async function getParam<K extends ParamKey>(key: K): Promise<z.infer<(typeof PARAM_SCHEMAS)[K]>> {
   await connectDB();

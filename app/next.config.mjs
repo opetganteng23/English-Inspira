@@ -13,8 +13,8 @@ const nextConfig = {
   experimental: {
     // Wajib di Next 14 agar instrumentation.ts (penjadwal dalam-proses untuk PM2) dijalankan.
     instrumentationHook: true,
-    // Font bawaan pdfkit dibaca lewat fs saat runtime.
-    outputFileTracingIncludes: { "/api/**/*": ["./node_modules/pdfkit/js/data/**/*"] },
+    // Font bawaan pdfkit dan Poppins dibaca lewat fs saat runtime.
+    outputFileTracingIncludes: { "/api/**/*": ["./node_modules/pdfkit/js/data/**/*", "./public/fonts/*.ttf"], "/verify/**/*": ["./public/fonts/*.ttf"] },
     serverComponentsExternalPackages: ["bcrypt", "mongodb-memory-server", "mongoose", "pdfkit", "exceljs", "qrcode", "music-metadata", "pdf-parse", "node-cron", "mongodb-memory-server-core"],
   },
   // URL lama berbahasa Indonesia (tautan di email/notifikasi lama) dialihkan permanen ke URL bahasa Inggris.
@@ -117,7 +117,7 @@ const nextConfig = {
         { key: "X-Content-Type-Options", value: "nosniff" },
         { key: "X-Frame-Options", value: "DENY" },
         { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-        { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(self), display-capture=(self)" },
+        { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(), payment=(self), display-capture=(self)" },
         ...(prod ? [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" }] : []),
       ],
     }];

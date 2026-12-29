@@ -1,6 +1,7 @@
 import PDFDocument from "pdfkit";
 import QRCode from "qrcode";
 import path from "node:path";
+import { tglId } from "./tanggal";
 
 // Poppins untuk semua PDF (file sama dengan font aplikasi, disajikan dari public/fonts).
 const FONT = (w: string) => path.join(process.cwd(), "public", "fonts", `poppins-${w}.ttf`);
@@ -27,9 +28,30 @@ function brand(doc: PDFKit.PDFDocument) {
 export async function certificatePdf(c: {
   type: "itp" | "sim_report"; number: string; issuedAt: Date; name: string; verifyUrl: string;
   scores: { listening?: number | null; structure?: number | null; reading?: number | null; total?: number | null };
-  title?: string; note?: string;
+  title?: string; note?: string; testDate?: Date | string | null;
 }) {
   const qr = await QRCode.toBuffer(c.verifyUrl, { margin: 1, width: 220 });
+  if (c.type === "itp") return render((doc) => {
+    // Sertifikat resmi untuk peserta: bahasa Indonesia, selalu memuat skor dan nomor (Tabel 5.4).
+    const tengah = { width: 499, align: "center" as const };
+    doc.rect(24, 24, 547, 794).lineWidth(4).strokeColor("#e3b04b").stroke();
+    doc.image(path.join(process.cwd(), "public", "brand", "logo.png"), 232, 64, { width: 130 });
+    doc.fillColor(BLUE).font("Bold").fontSize(12).text("SERTIFIKAT", 48, 160, { ...tengah, characterSpacing: 3 });
+    doc.fillColor(NAVY).fontSize(26).text("Tes resmi EPTA", 48, 180, tengah);
+    doc.fillColor(GRAY).font("Regular").fontSize(11.5).text("Diberikan kepada", 48, 246, tengah);
+    doc.fillColor(NAVY).font("Bold").fontSize(28).text(c.name, 48, 266, tengah);
+    doc.fillColor(GRAY).font("Regular").fontSize(11.5).text("Skor resmi", 48, 350, tengah);
+    doc.fillColor(BLUE).font("Bold").fontSize(58).text(String(c.scores.total ?? "-"), 48, 364, tengah);
+    ([["Listening", c.scores.listening], ["Structure", c.scores.structure], ["Reading", c.scores.reading]] as const).forEach(([k, v], i) => {
+      const x = 48 + i * 168;
+      doc.roundedRect(x, 470, 156, 70, 12).fill("#fbf1dc");
+      doc.fillColor(GRAY).font("Regular").fontSize(10).text(k, x, 482, { width: 156, align: "center" }).fillColor(NAVY).font("Bold").fontSize(24).text(String(v ?? "-"), x, 498, { width: 156, align: "center" });
+    });
+    doc.image(qr, 410, 590, { width: 120 });
+    doc.fillColor(GRAY).font("Regular").fontSize(9).text("Pindai untuk memeriksa keasliannya", 390, 714, { width: 160, align: "center" });
+    doc.fillColor(NAVY).fontSize(11).text(`Tanggal tes: ${tglId(c.testDate ?? c.issuedAt)}`, 60, 610).text(`Nomor: ${c.number}`, 60, 630).text(`Terbit: ${tglId(c.issuedAt)}`, 60, 650);
+    doc.fillColor(GRAY).fontSize(9).text(c.verifyUrl, 60, 680, { width: 310 });
+  });
   return render((doc) => {
     doc.rect(24, 24, 547, 794).lineWidth(2).strokeColor(BLUE).stroke();
     brand(doc);

@@ -10,6 +10,7 @@ export const questionSchema = z
     options: z.array(z.string().trim().min(1).max(500)).min(2).max(6),
     answerKey: z.number().int().min(0),
     explanation: z.string().max(4000).optional(),
+    hint: z.string().trim().max(300).optional(),
     tags: z.array(z.object({ skill: z.string().trim().min(1).max(40), topic: z.string().trim().min(1).max(60) })).max(10).default([]),
     assetIds: z.array(z.string().regex(/^[0-9a-f]{24}$/)).max(5).default([]),
     difficulty: z.enum(["easy", "medium", "hard"]).default("medium"),

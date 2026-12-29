@@ -1,6 +1,6 @@
 import { isValidObjectId } from "mongoose";
 import { connectDB } from "@/lib/db";
-import { getCurrentUser } from "@/lib/auth";
+import { getSignedInUser } from "@/lib/auth";
 import { Asset } from "@/models/Asset";
 import { audit } from "@/lib/audit";
 
@@ -11,7 +11,7 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
   if (!a) return new Response("Not found", { status: 404 });
 
   if (a.sensitive) {
-    const u = await getCurrentUser();
+    const u = await getSignedInUser();
     const owner = u && a.ownerId && String(a.ownerId) === String(u._id);
     if (!u || (!owner && u.role !== "admin")) return new Response("Forbidden", { status: u ? 403 : 401 });
     if (!owner) await audit(u!._id, "pii.asset_view", params.id); // admin membuka dokumen peserta: dicatat

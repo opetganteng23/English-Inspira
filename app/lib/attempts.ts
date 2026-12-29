@@ -43,6 +43,19 @@ export async function loadAttempt(id: string, user: Pick<UserDoc, "_id" | "role"
   return { attempt, test };
 }
 
+/**
+ * Jeda di antara dua bagian (buku handoff 5.7): waktu bagian berikutnya baru berjalan setelah peserta menekan Lanjut,
+ * paling lama BREAK_MAX_MS. Tersimpan sebagai sectionStartedAt di masa depan, jadi timer dan pelanjutan otomatis tidak perlu aturan lain.
+ */
+export const BREAK_MAX_MS = 10 * 60_000;
+export const onBreak = (a: { status?: string | null; sectionStartedAt: Date }) => a.status === "in_progress" && +a.sectionStartedAt > Date.now();
+/** Peserta menekan Lanjut di layar jeda. Update atomik: klik ganda tidak menggeser waktu dua kali. */
+export async function beginSection(a: { _id: unknown; sectionIdx: number }) {
+  const now = new Date();
+  const r = await Attempt.updateOne({ _id: a._id as never, status: "in_progress", sectionIdx: a.sectionIdx, sectionStartedAt: { $gt: now } }, { $set: { sectionStartedAt: now, "conn.lastSeenAt": now } });
+  return r.modifiedCount > 0;
+}
+
 export const isVersionError = (e: unknown) => (e as { name?: string } | null)?.name === "VersionError";
 
 export function sectionDeadline(attempt: AttemptHydrated, test: { sections: { durationSec: number }[] }) {
@@ -62,7 +75,7 @@ export async function syncTimer(attempt: AttemptHydrated, test: { sections: { na
     }
     attempt.sectionIdx += 1;
     attempt.secureReached = 0;
-    attempt.sectionStartedAt = new Date(expiredAt);
+    attempt.sectionStartedAt = new Date(expiredAt + BREAK_MAX_MS);
     changed = true;
   }
   if (changed) await attempt.save();
@@ -87,7 +100,7 @@ export async function advance(attempt: AttemptHydrated, test: Parameters<typeof 
   if (attempt.sectionIdx + 1 >= test.sections.length) return finalize(attempt, test);
   attempt.sectionIdx += 1;
   attempt.secureReached = 0;
-  attempt.sectionStartedAt = new Date();
+  attempt.sectionStartedAt = new Date(Date.now() + BREAK_MAX_MS);
   await attempt.save();
 }
 
@@ -120,6 +133,7 @@ export async function finalize(attempt: AttemptHydrated, test: Parameters<typeof
 
   // Efek samping setelah submit: tidak boleh menggagalkan submit, dan tidak memblokir respons.
   // Bila hasil ditahan (releaseAt di masa depan), efek (level, kuota, email, analisis) ditunda sampai dilepas oleh releaseDueResults.
+  void afterSubmit(attempt);
   if (attempt.releaseAt) {
     if (attempt.releaseAt > new Date()) {
       // Hasil placement ditahan institusi: Class tetap dibentuk sekarang dari skornya; level, skor, dan nama Class baru terlihat saat dirilis.
@@ -136,6 +150,15 @@ export async function finalize(attempt: AttemptHydrated, test: Parameters<typeof
     await Attempt.updateOne({ _id: attempt._id }, { $set: { releasedAt: new Date() } }); // sudah lewat waktu rilis: jalankan sekarang, jangan diulang oleh cron
   }
   void runAttemptEffects(attempt);
+}
+
+/** Berlaku untuk semua tes begitu jawaban diterima, termasuk yang hasilnya ditahan: status tes resmi dan event tanpa identitas. */
+async function afterSubmit(attempt: AttemptHydrated) {
+  try {
+    if (attempt.kind === "final") await (await import("./official")).markSent({ attemptId: attempt._id });
+    const u = await User.findById(attempt.userId).select("role institutionId qaTester").lean();
+    if (u) await (await import("./peristiwa")).logEvent(u, "test_submitted", { jenis: attempt.kind, jedaDetik: (attempt.conn?.gaps ?? []).reduce((n, g) => n + (g.from && g.to ? Math.round((+g.to - +g.from) / 1000) : 0), 0) });
+  } catch (e) { console.error("[finalize] after submit failed", e); }
 }
 
 /** Efek hasil tes: level dan kuota (placement), laporan, pipeline belajar, naik level, dan analisis AI. */

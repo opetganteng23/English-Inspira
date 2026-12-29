@@ -1,6 +1,7 @@
 import type { Types } from "mongoose";
 import { connectDB } from "./db";
 import { getParam } from "./config";
+import { tglId } from "./tanggal";
 import { CounselorThread } from "@/models/Counselor";
 
 /** Kuota AI Counselor: `counselor_quota` pesan per bulan (kalender, zona Asia/Jakarta) per peserta (MTS §5, §17). */
@@ -21,5 +22,5 @@ export async function counselorAccess(userId: Types.ObjectId | string) {
   ]);
   const used = agg[0]?.n ?? 0;
   const allowed = used < quota;
-  return { allowed, used, quota, remaining: Math.max(0, quota - used), resetsAt: next, reason: allowed ? null : `The limit of ${quota} messages this month has been reached. The quota resets on ${next.toLocaleDateString("en-GB", { day: "numeric", month: "long" })}.` };
+  return { allowed, used, quota, remaining: Math.max(0, quota - used), resetsAt: next, reason: allowed ? null : `Jatah ${quota} pertanyaan bulan ini sudah habis. Jatahnya kembali ${tglId(next)}.` };
 }

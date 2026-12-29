@@ -2,6 +2,26 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  /* Token warna sisi peserta: buku handoff Tabel 4.1. Ganti di sini saja; hitung ulang kontras (Tabel 4.2) setiap kali diubah. */
+  --color-navy: #0a2257;
+  --color-blue: #1f4c9c;
+  --color-gold: #e3b04b;
+  --color-gold-light: #f0c566;
+  --color-cream: #fbf1dc;
+  --color-pale: #eaf0fa;
+  --color-track: #dfe7f4;
+  --color-muted: #43536d;
+  --color-on-navy: #dbe5f6;
+  --color-border: #b9c7de;
+  --color-input: #7489ae;
+  --color-danger: #a33a12;
+  --color-accent: #f47b3c;
+  /* Turunan yang tampak di mockup tetapi tidak bernama di Tabel 4.1. */
+  --color-danger-tint: #fce3d6;
+  --color-blue-soft: #dfe7fb;
+  --color-sky: #8fb0ee;
+}
 html { -webkit-text-size-adjust: 100%; }
 body {
   @apply min-h-screen overflow-x-hidden bg-canvas font-sans text-ink antialiased;
@@ -11,7 +31,8 @@ img, video, canvas, svg { max-width: 100%; }
 @layer base {
   /* Fokus keyboard selalu terlihat (kontras biru brand pada putih 7,8:1). */
   :focus-visible { outline: 2px solid #0B4FA6; outline-offset: 2px; border-radius: 6px; }
-  aside :focus-visible, header :focus-visible { outline-color: #FFFFFF; }
+  /* Garis fokus putih hanya di atas latar gelap; di bilah samping yang terang harus tetap biru. */
+  .on-dark :focus-visible, .on-dark:focus-visible { outline-color: #FFFFFF; }
   .grid { grid-template-columns: minmax(0, 1fr); }
   .grid > * { min-width: 0; }
   /* fieldset punya min-width: min-content bawaan, membuat dialog meluber di ponsel */
@@ -73,6 +94,41 @@ img, video, canvas, svg { max-width: 100%; }
   .prose-ei img { @apply my-3 rounded-lg; }
   .prose-ei blockquote { @apply my-3 border-l-4 border-brand pl-4 text-ink-soft; }
 }
+
+/* ---------- Komponen sisi peserta (buku handoff Bab 4) ---------- */
+@layer components {
+  .ei-h1 { @apply font-display text-[28px] font-bold leading-tight text-ei-navy sm:text-[34px]; }
+  .ei-h2 { @apply font-display text-[22px] font-bold leading-snug text-ei-navy; }
+  .ei-h3 { @apply font-display text-lg font-bold leading-snug text-ei-navy; }
+  .ei-sub { @apply text-base leading-normal text-ei-muted; }
+  .ei-small { @apply text-[15px] leading-normal text-ei-muted; }
+  /* Tombol: utama 52 px, lainnya 44-48 px. Area sentuh tidak boleh dikecilkan. */
+  .ei-btn { @apply inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[14px] px-5 py-2 text-center text-base font-semibold transition-colors disabled:cursor-not-allowed; }
+  .ei-btn-blue { @apply ei-btn min-h-[52px] bg-ei-blue text-white hover:bg-ei-navy active:bg-ei-navy disabled:bg-ei-track disabled:text-ei-navy; }
+  .ei-btn-gold { @apply ei-btn min-h-[52px] bg-ei-gold text-ei-navy hover:bg-ei-gold-light active:bg-ei-gold-light disabled:opacity-70; }
+  .ei-btn-line { @apply ei-btn border border-ei-input bg-white text-ei-blue hover:bg-ei-pale active:bg-ei-track disabled:text-ei-muted; }
+  .ei-btn-dark { @apply ei-btn border border-ei-input bg-transparent text-white hover:bg-white/10 active:bg-white/20; }
+  .ei-link { @apply inline-flex min-h-[44px] items-center font-semibold text-ei-blue underline underline-offset-2 hover:text-ei-navy; }
+  .ei-link-dark { @apply inline-flex min-h-[44px] items-center font-semibold text-white underline underline-offset-2; }
+  .ei-field { @apply h-[52px] w-full rounded-[14px] border border-ei-input bg-white px-3.5 text-base font-normal text-ei-navy placeholder:text-ei-muted focus:border-2 focus:border-ei-blue disabled:bg-ei-pale disabled:text-ei-muted aria-[invalid=true]:border-2 aria-[invalid=true]:border-ei-danger; }
+  textarea.ei-field { @apply h-auto min-h-[120px] py-3; }
+  .ei-label { @apply text-base font-semibold text-ei-navy; }
+  .ei-err { @apply text-[15px] leading-normal text-ei-danger; }
+  .ei-note-err { @apply rounded-2xl bg-ei-danger-tint px-4 py-3 text-base leading-normal text-ei-navy; }
+  .ei-hero { @apply overflow-hidden rounded-3xl bg-ei-navy text-white; }
+  .ei-hero-title { @apply font-display text-2xl font-bold leading-tight text-white sm:text-[28px]; }
+  .ei-tag { @apply inline-flex items-center self-start rounded-full bg-ei-blue-soft px-3 py-1 text-sm font-semibold text-ei-navy; }
+  .ei-cream { @apply rounded-3xl bg-ei-cream p-6 text-ei-navy; }
+  .ei-card { @apply rounded-3xl border border-ei-border bg-white p-5 sm:p-7; }
+  .ei-row { @apply flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-ei-border py-3.5; }
+  .ei-seg { @apply inline-flex min-h-[48px] items-center justify-center rounded-[14px] border border-ei-input bg-white px-4 text-base font-semibold text-ei-navy hover:bg-ei-pale aria-pressed:border-ei-navy aria-pressed:bg-ei-navy aria-pressed:text-white; }
+  .ei-check { @apply h-6 w-6 shrink-0 cursor-pointer rounded accent-[var(--color-blue)]; }
+  .ei-field::-webkit-search-cancel-button { display: none; }
+  .ei-num { font-variant-numeric: tabular-nums; }
+}
+/* Titik posisi di gunung: bergeser 400 ms saat satu tahap selesai (buku 4.6). */
+.ei-dot { transition: transform .4s ease; }
+@media (prefers-reduced-motion: reduce) { .ei-dot { transition: none; } }
 
 /* ---------- Animasi landing (CSS murni; dimatikan oleh prefers-reduced-motion) ---------- */
 .reveal { opacity: 0; transform: translateY(26px); transition: opacity .7s cubic-bezier(.2,.7,.2,1), transform .7s cubic-bezier(.2,.7,.2,1); transition-delay: var(--d, 0ms); will-change: opacity, transform; }

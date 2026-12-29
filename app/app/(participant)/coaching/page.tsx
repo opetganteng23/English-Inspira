@@ -1,84 +1,49 @@
 "use client";
 
-import { askConfirm } from "@/components/Feedback";
+import Link from "next/link";
 import { useState } from "react";
+import { askConfirm } from "@/components/Feedback";
 import { useApi } from "@/lib/useApi";
-import { api, tgl } from "@/lib/client";
-import { Loading, ErrorNote, Empty } from "@/components/Charts";
+import { api } from "@/lib/client";
+import { tglJam } from "@/lib/tanggal";
+import { Gagal, Judul, Memuat, Salah } from "@/components/ei/ui";
 
 type Open = { id: string; title: string; coach: string; startsAt: string; endsAt: string; mode: "online" | "offline"; room: string; left: number };
 type Bk = { id: string; status: string; startsAt: string | null; endsAt: string | null; mode: string; meetingUrl: string; room: string; coach: string; quotaCharged: boolean; note: string; canCancel: boolean };
 type D = { quota: { total: number; used: number; bookable: number } | null; rules: { registerBeforeHours: number; cancelBeforeHours: number }; open: Open[]; bookings: Bk[] };
-const ST: Record<string, [string, string]> = { booked: ["Scheduled", "badge-ok"], present: ["Present", "badge-ok"], absent: ["Absent", "badge-bad"], excused: ["Excused", "badge-muted"], cancelled: ["Cancelled", "badge-muted"] };
+const ST: Record<string, string> = { booked: "Terjadwal", present: "Hadir", absent: "Tidak hadir", excused: "Izin", cancelled: "Dibatalkan" };
+const tempat = (m: string, room: string) => (m === "online" ? "Online" : `Tatap muka${room ? `, ${room}` : ""}`);
 
 export default function Coaching() {
   const { data, loading, error, reload } = useApi<D>("/api/coaching");
-  const [err, setErr] = useState("");
-  const [busy, setBusy] = useState("");
-  const run = async (key: string, fn: () => Promise<unknown>) => { setBusy(key); setErr(""); try { await fn(); reload(); } catch (e) { setErr((e as Error).message); } finally { setBusy(""); } };
+  const [err, setErr] = useState(""), [busy, setBusy] = useState("");
+  const run = async (key: string, fn: () => Promise<unknown>) => { setBusy(key); setErr(""); try { await fn(); await reload(); } catch (e) { setErr((e as Error).message); } finally { setBusy(""); } };
 
-  if (loading && !data) return <Loading />;
-  if (!data) return <ErrorNote text={error} />;
-  const upcoming = data.bookings.filter((b) => b.status === "booked");
-  const past = data.bookings.filter((b) => b.status !== "booked" && b.status !== "cancelled");
+  const kepala = <><Link href="/counselor" className="ei-link self-start">Kembali ke AI Counselor</Link><Judul t="Jadwal coach" s="Bahas hasil Anda langsung bersama coach dari institusi Anda." /></>;
+  if (loading && !data) return <Memuat />;
+  if (!data) return <>{kepala}<Gagal teks={error} ulang={reload} /></>;
+  const nanti = data.bookings.filter((b) => b.status === "booked"), lalu = data.bookings.filter((b) => b.status !== "booked" && b.status !== "cancelled"), q = data.quota;
+  if (!q) return <>{kepala}<section className="ei-cream flex flex-col items-start gap-3"><p>Jatah coaching Anda tersedia setelah hasil tes awal keluar.</p><Link href="/tests" className="ei-btn-line">Buka Tes saya</Link></section></>;
   return (
-    <div className="flex flex-col gap-6">
-      <div><h1 className="page-title">Coaching</h1><p className="mt-1 text-ink-soft">Book sessions with your institution’s coach. Quota is used when you attend or are absent without notice.</p></div>
-      <ErrorNote text={err} />
-
-      {!data.quota ? <Empty>Your coaching quota becomes available after the placement test.</Empty> : (
-        <>
-          <div className="grid grid-cols-3 gap-3">
-            <div className="card"><p className="text-xs font-semibold tracking-wider text-ink-soft">TOTAL</p><p className="font-display text-2xl font-extrabold text-navy">{data.quota.total}</p></div>
-            <div className="card"><p className="text-xs font-semibold tracking-wider text-ink-soft">USED</p><p className="font-display text-2xl font-extrabold text-navy">{data.quota.used}</p></div>
-            <div className="card"><p className="text-xs font-semibold tracking-wider text-ink-soft">BOOKABLE</p><p className="font-display text-2xl font-extrabold text-navy">{data.quota.bookable}</p></div>
-          </div>
-
-          <section className="card">
-            <h2 className="font-display text-lg font-extrabold text-navy">My sessions</h2>
-            {upcoming.length ? (
-              <ul className="mt-2 divide-y divide-line">
-                {upcoming.map((b) => (
-                  <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
-                    <span><b className="text-navy">{b.startsAt ? tgl(b.startsAt, true) : "-"}</b> · {b.coach}<br /><span className="text-xs text-ink-soft">{b.mode === "online" ? (b.meetingUrl ? <a className="text-brand underline" href={b.meetingUrl} target="_blank" rel="noopener noreferrer">Open meeting link</a> : "Online") : `In person${b.room ? ` · ${b.room}` : ""}`}</span></span>
-                    {b.canCancel ? <button className="btn-outline !min-h-[40px]" disabled={busy === b.id} onClick={() => void askConfirm("Cancel this session? Your quota is not reduced.").then((ok) => { if (ok) run(b.id, () => api(`/api/coaching/bookings/${b.id}/cancel`, { json: {} })); })}>Cancel</button> : <span className="text-xs text-ink-soft">Self-cancel up to {data.rules.cancelBeforeHours} hours before the session; contact your coach after that.</span>}
-                  </li>
-                ))}
-              </ul>
-            ) : <p className="mt-2 text-sm text-ink-soft">No scheduled sessions yet. Book an open slot below.</p>}
-          </section>
-
-          <section className="card">
-            <h2 className="font-display text-lg font-extrabold text-navy">Available slots</h2>
-            <p className="text-sm text-ink-soft">Booking closes {data.rules.registerBeforeHours} hours before the session.</p>
-            {data.open.length ? (
-              <ul className="mt-2 divide-y divide-line">
-                {data.open.map((s) => (
-                  <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
-                    <span><b className="text-navy">{tgl(s.startsAt, true)}</b> · {s.coach}{s.title ? ` · ${s.title}` : ""}<br /><span className="text-xs text-ink-soft">{s.mode === "online" ? "Online" : `In person${s.room ? ` · ${s.room}` : ""}`} · {s.left} seats left</span></span>
-                    <button className="btn-solid !min-h-[40px]" disabled={busy === s.id || data.quota!.bookable <= 0} onClick={() => run(s.id, () => api("/api/coaching/book", { json: { slotId: s.id } }))}>Messages</button>
-                  </li>
-                ))}
-              </ul>
-            ) : <p className="mt-2 text-sm text-ink-soft">No open slots yet. Your coach will publish a schedule.</p>}
-            {data.quota.bookable <= 0 && data.open.length > 0 && <p className="mt-2 text-xs text-ink-soft">No bookable quota left (including sessions you have already booked).</p>}
-          </section>
-
-          {past.length > 0 && (
-            <section className="card">
-              <h2 className="font-display text-lg font-extrabold text-navy">Session history</h2>
-              <ul className="mt-2 divide-y divide-line">
-                {past.map((b) => (
-                  <li key={b.id} className="py-3 text-sm">
-                    <div className="flex flex-wrap items-center justify-between gap-2"><span><b className="text-navy">{b.startsAt ? tgl(b.startsAt, true) : "-"}</b> · {b.coach}</span><span className={ST[b.status]?.[1] ?? "badge-muted"}>{ST[b.status]?.[0] ?? b.status}</span></div>
-                    {b.note && <p className="mt-1 rounded-lg bg-canvas p-3 text-ink-soft"><b className="text-navy">Coach’s note:</b> {b.note}</p>}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-        </>
-      )}
-    </div>
+    <>
+      {kepala}
+      <Salah teks={err} />
+      <p className="ei-cream !py-5"><b>{q.bookable} sesi lagi bisa Anda pilih.</b> {q.used} dari {q.total} sudah terpakai. Jatah terpakai saat Anda hadir, atau tidak hadir tanpa kabar.</p>
+      <section className="flex flex-col gap-1"><h2 className="ei-h2">Sesi Anda</h2>
+        {nanti.length ? <ul>{nanti.map((b) => (
+          <li key={b.id} className="ei-row">
+            <span className="min-w-0 flex-1 basis-60"><b className="block font-semibold">{b.startsAt ? tglJam(b.startsAt) : "Waktu menyusul"}</b><span className="ei-small block">{b.coach}, {tempat(b.mode, b.room)}</span>{!b.canCancel && <span className="ei-small block">Pembatalan ditutup {data.rules.cancelBeforeHours} jam sebelum sesi. Hubungi coach bila berhalangan.</span>}</span>
+            <span className="flex flex-wrap gap-2">{b.mode === "online" && b.meetingUrl && <a className="ei-btn-blue !min-h-[48px]" href={b.meetingUrl} target="_blank" rel="noopener noreferrer">Buka tautan sesi</a>}{b.canCancel && <button className="ei-btn-line" disabled={busy === b.id} onClick={() => void askConfirm("Jatah Anda tidak berkurang.", { title: "Batalkan sesi ini?", confirmLabel: "Batalkan sesi", cancelLabel: "Kembali", danger: true }).then((ok) => { if (ok) void run(b.id, () => api(`/api/coaching/bookings/${b.id}/cancel`, { json: {} })); })}>Batalkan</button>}</span>
+          </li>))}</ul> : <p className="ei-sub">Belum ada sesi terjadwal. Pilih jadwal di bawah.</p>}
+      </section>
+      <section className="flex flex-col gap-1"><h2 className="ei-h2">Jadwal yang tersedia</h2><p className="ei-sub">Pendaftaran ditutup {data.rules.registerBeforeHours} jam sebelum sesi.</p>
+        {data.open.length ? <ul>{data.open.map((s) => (
+          <li key={s.id} className="ei-row"><span className="min-w-0 flex-1 basis-60"><b className="block font-semibold">{tglJam(s.startsAt)}</b><span className="ei-small block">{s.coach}{s.title ? `, ${s.title}` : ""}. {tempat(s.mode, s.room)}, {s.left} tempat lagi</span></span>
+            <button className="ei-btn-blue !min-h-[48px]" disabled={busy === s.id || q.bookable <= 0} aria-label={`Pilih jadwal ${tglJam(s.startsAt)}`} onClick={() => void run(s.id, () => api("/api/coaching/book", { json: { slotId: s.id } }))}>{busy === s.id ? "Memilih…" : "Pilih"}</button></li>))}</ul> : <p className="mt-2">Belum ada jadwal terbuka. Coach Anda akan menerbitkannya di sini.</p>}
+        {q.bookable <= 0 && data.open.length > 0 && <p className="ei-small">Jatah Anda sudah habis, termasuk sesi yang sudah terjadwal.</p>}
+      </section>
+      {lalu.length > 0 && <section className="flex flex-col gap-1"><h2 className="ei-h2">Riwayat sesi</h2><ul>{lalu.map((b) => (
+        <li key={b.id} className="border-b border-ei-border py-3.5"><div className="flex flex-wrap justify-between gap-3"><span><b className="font-semibold">{b.startsAt ? tglJam(b.startsAt) : "-"}</b><span className="ei-small block">{b.coach}</span></span><span className="text-[15px] font-semibold text-ei-muted">{ST[b.status] ?? b.status}</span></div>{b.note && <p className="mt-2 rounded-2xl bg-ei-pale px-4 py-3"><b>Catatan coach:</b> {b.note}</p>}</li>))}</ul></section>}
+    </>
   );
 }

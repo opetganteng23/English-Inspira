@@ -52,6 +52,15 @@ const userSchema = new Schema(
     goal: { type: String, enum: ["graduation", "scholarship", "career", "other"] },
     education: { type: String, enum: ["sma", "d3", "s1", "s2"] },
     deletedAt: Date,
+    // Beranda akun baru (L-04): "done" atau "skipped"; langkah yang dilewati bisa dibuka lagi.
+    onboarding: { goal: { type: String, enum: ["done", "skipped"] }, target: { type: String, enum: ["done", "skipped"] }, sample: { type: String, enum: ["done", "skipped"] } },
+    // Persiapan tes (L-06): kapan tiap langkah diselesaikan.
+    prep: { device: Date, sample: Date, rules: Date },
+    // Penguncian akun (A-02): salah kata sandi berturut-turut. Dibuka hanya dengan mengatur ulang kata sandi.
+    loginFails: { type: Number, default: 0, select: false },
+    lockedAt: { type: Date, select: false },
+    extensionAskedAt: Date, // peserta meminta perpanjangan akses (L-15)
+    accessWarned: [String], // ambang email "akses segera berakhir" yang sudah dikirim
   },
   { timestamps: true }
 );

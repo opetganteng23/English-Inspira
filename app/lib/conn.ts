@@ -16,9 +16,10 @@ export const CREDIT_CAP_SEC = 600;
  * Peserta kembali tersambung setelah koneksi putus: tambahkan lama jeda ke batas waktu bagian yang sedang dikerjakan
  * (soal disembunyikan di layar selama offline, jadi jeda tidak bisa dipakai mengerjakan). Dipanggil SEBELUM touchConn dan syncTimer.
  */
-export async function creditGap(a: { _id: unknown; status?: string; sectionIdx?: number | null; timeCredits?: number[] | null; conn?: { lastSeenAt?: Date | null } | null }) {
-  const last = a.conn?.lastSeenAt;
-  if (a.status !== "in_progress" || !last) return 0;
+export async function creditGap(a: { _id: unknown; status?: string; sectionIdx?: number | null; timeCredits?: number[] | null; sectionStartedAt?: Date | null; conn?: { lastSeenAt?: Date | null } | null }) {
+  if (a.status !== "in_progress" || !a.conn?.lastSeenAt) return 0;
+  // Jeda antarbagian tidak memakai waktu, jadi yang dihitung hanya jeda koneksi setelah bagian ini mulai.
+  const last = a.sectionStartedAt && a.sectionStartedAt > a.conn.lastSeenAt ? a.sectionStartedAt : a.conn.lastSeenAt;
   const gapMs = Date.now() - +last;
   if (gapMs <= CREDIT_MIN_GAP_MS) return 0;
   const idx = a.sectionIdx ?? 0;

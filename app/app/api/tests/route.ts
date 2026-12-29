@@ -7,6 +7,8 @@ import { cycleState, placementNeeded } from "@/lib/cycles";
 import { Test, Attempt } from "@/models/Test";
 import { seatsFor } from "@/lib/schedule-db";
 import { scheduleGate, fmtWindow } from "@/lib/schedule";
+import { simulationGate } from "@/lib/program";
+import { officialGate } from "@/lib/official";
 
 export const dynamic = "force-dynamic";
 
@@ -23,14 +25,18 @@ export async function GET() {
     ]);
     const seats = await seatsFor(user._id, tests.filter((t) => t.scheduled).map((t) => t._id));
     const now = new Date();
+    // Syarat tahap: simulasi menunggu sesi latihan, tes akhir menunggu jadwal tes resmi.
+    const sg = user.role === "participant" ? await simulationGate(user) : { open: true, need: 0, done: 0 };
+    const stage = new Map(await Promise.all(tests.map(async (t) => [String(t._id), t.kind === "sim" && !sg.open ? { ok: false, reason: `Simulasi terbuka setelah ${sg.need - sg.done} sesi latihan lagi.` } : t.kind === "final" ? await officialGate(user, t) : { ok: true }] as [string, { ok: boolean; reason?: string }])));
     return NextResponse.json({
       tests: tests.filter((t) => scheduleGate(t, user, seats.get(String(t._id)) ?? null, now).visible).map((t) => {
         const sched = scheduleGate(t, user, seats.get(String(t._id)) ?? null, now);
         const mine = attempts.filter((a) => String(a.testId) === String(t._id));
         const base = canStartTest(user, t, ctx);
-        const gate = !base.ok ? base : sched.ok ? base : { ok: false, reason: sched.reason };
+        const st = stage.get(String(t._id))!;
+        const gate: { ok: boolean; reason?: string } = !base.ok ? base : !sched.ok ? { ok: false, reason: sched.reason } : st;
         return {
-          id: String(t._id), name: t.name, kind: t.kind, testMode: !!t.testMode,
+          id: String(t._id), name: t.name, kind: t.kind, testMode: !!t.testMode, sections: t.sections.map((s) => ({ name: s.name })),
           totalQuestions: t.sections.reduce((n, s) => n + s.questionIds.length, 0), secure: !!t.secureMode, screenWatch: !!t.screenWatch,
           totalSec: t.sections.reduce((n, s) => n + s.durationSec, 0),
           unlocked: gate.ok, reason: gate.reason ?? null,

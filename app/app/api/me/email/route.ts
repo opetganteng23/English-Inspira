@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { connectDB } from "@/lib/db";
-import { getCurrentUser } from "@/lib/auth";
+import { getSignedInUser } from "@/lib/auth";
 import { handleError, HttpError } from "@/lib/rbac";
 import { zodMessage } from "@/lib/zod-message";
 import { audit } from "@/lib/audit";
@@ -18,7 +18,7 @@ const requestInput = z.object({ newEmail: emailSchema });
 const confirmInput = z.object({ newEmail: emailSchema, code: z.string().regex(/^\d{6}$/, "Enter the 6-digit code") });
 
 async function me() {
-  const u = await getCurrentUser();
+  const u = await getSignedInUser();
   if (!u) throw new HttpError(401, "Not signed in");
   if (u.status === "invited") throw new HttpError(403, "Complete the data consent first", "consent_required");
   return u;

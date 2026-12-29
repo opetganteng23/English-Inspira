@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { isValidObjectId } from "mongoose";
 import { connectDB } from "@/lib/db";
-import { getCurrentUser } from "@/lib/auth";
+import { getSignedInUser } from "@/lib/auth";
 import { handleError, HttpError } from "@/lib/rbac";
 import { limit } from "@/lib/ratelimit";
 import { notifyAdmins } from "@/lib/notify";
@@ -19,7 +19,7 @@ async function load(req: Request, id: string) {
   await connectDB();
   const t = await Ticket.findById(id).select("+accessToken");
   if (!t) throw new HttpError(404, "Request not found");
-  const user = await getCurrentUser();
+  const user = await getSignedInUser();
   const own = user && ((t.userId && String(t.userId) === String(user._id)) || t.email === user.email.toLowerCase());
   if (!own && !tokenMatches(t.accessToken, new URL(req.url).searchParams.get("t"))) throw new HttpError(404, "Request not found");
   return t;
@@ -32,7 +32,7 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
     const waiting = t.urgent && !t.lastStaffAt && t.status !== "resolved" && Date.now() - +t.createdAt! > WA_AFTER_MIN * 60_000;
     const wa = waiting ? (await getSetting("general", GENERAL_DEFAULTS)).supportWhatsapp || null : null;
     return NextResponse.json({
-      id: String(t._id), number: t.number, category: CATEGORY[t.category]?.label ?? t.category, status: t.status, statusLabel: STATUS_LABEL[t.status], urgent: !!t.urgent,
+      id: String(t._id), number: t.number, categoryKey: t.category, category: CATEGORY[t.category]?.label ?? t.category, status: t.status, statusLabel: STATUS_LABEL[t.status], urgent: !!t.urgent,
       name: t.name, email: t.email, createdAt: t.createdAt,
       messages: t.messages.filter((m) => m.from !== "system").map((m) => ({ from: m.from, byName: m.from === "staff" ? m.byName || "Support" : m.byName, body: m.body, at: m.at })),
       whatsapp: wa ? { number: wa.replace(/\D/g, "").replace(/^0/, "62"), afterMin: WA_AFTER_MIN } : null,

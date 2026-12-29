@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getCurrentUser } from "@/lib/auth";
+import { getSignedInUser } from "@/lib/auth";
 import { getFeatures } from "@/lib/features";
 import { handleError, HttpError } from "@/lib/rbac";
 import { limit, clientIp } from "@/lib/ratelimit";
@@ -28,7 +28,7 @@ export async function POST(req: Request) {
     const h = p.data.history;
     if (h[h.length - 1].role !== "user") throw new HttpError(400, "Ask a question first");
     if (h.filter((m) => m.role === "user").length > ASSIST_MAX_TURNS) return NextResponse.json({ faq: [], answer: "", needsHuman: true });
-    const user = await getCurrentUser();
+    const user = await getSignedInUser();
     await limit("supportAssist", clientIp(req));
     const faq = matchFaq(h.filter((m) => m.role === "user").map((m) => m.content).join(" "), user?.role);
     if (!p.data.useAi) return NextResponse.json({ faq, answer: "", needsHuman: false });

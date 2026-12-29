@@ -1,43 +1,35 @@
-import { PublicHeader, PublicFooter } from "@/components/PublicShell";
-import { connectDB } from "@/lib/db";
-import { maskName } from "@/lib/crypto";
-import { Certificate } from "@/models/Itp";
-import { User } from "@/models/User";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { cekSertifikat } from "@/lib/verifikasi";
+import { tglId } from "@/lib/tanggal";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Document verification | English Inspira AI", robots: { index: false } };
+type P = { params: { number: string } };
 
-export default async function Verifikasi({ params }: { params: { number: string } }) {
-  let c: { number: string; type: string; userId: unknown; issuedAt: Date; data?: unknown } | null = null;
-  if (/^EPTA-(ITP|OFC|RPT)-\d{4}-\d{4,6}$/.test(params.number)) { await connectDB(); c = await Certificate.findOne({ number: params.number }).lean(); }
-  const d = (c?.data ?? {}) as { name?: string; scores?: { total?: number } };
-  const name = c ? d.name ?? (await User.findById(c.userId as string).select("name").lean())?.name : null;
+export async function generateMetadata({ params }: P): Promise<Metadata> {
+  const c = await cekSertifikat(params.number);
+  const title = c?.resmi ? `Sertifikat EPTA ${c.nama}${c.skor ? `, skor ${c.skor}` : ""}` : c ? "Laporan hasil simulasi EPTA" : "Periksa sertifikat EPTA";
+  const description = c?.resmi ? `Tes resmi EPTA, ${tglId(c.tanggal)}. Keasliannya bisa diperiksa di halaman ini.` : "Periksa keaslian dokumen dari English Inspira AI.";
+  return { title: `${title} | English Inspira AI`, description, robots: { index: false }, openGraph: { title, description, siteName: "English Inspira AI", locale: "id_ID", type: "article" }, twitter: { card: "summary_large_image", title, description }, ...(process.env.APP_URL ? { metadataBase: new URL(process.env.APP_URL) } : {}) };
+}
+
+/** Halaman yang dilihat kampus atau perekrut, tanpa akun (L-14). */
+export default async function Verifikasi({ params }: P) {
+  const c = await cekSertifikat(params.number);
+  const isi: [string, string][] = c ? [["Nama", c.nama], ["Tes", c.resmi ? "Tes resmi EPTA" : "Simulasi EPTA"], ...(c.skor ? [[c.resmi ? "Skor" : "Perkiraan skor", String(c.skor)] as [string, string]] : []), ["Tanggal tes", tglId(c.tanggal)], [c.resmi ? "No. sertifikat" : "No. laporan", c.nomor]] : [];
   return (
-    <>
-      <PublicHeader />
-      <main className="mx-auto max-w-xl px-4 py-12 sm:px-6">
-        {c ? (
-          <div className="card border-success text-center">
-            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-success text-3xl text-white">✓</span>
-            <h1 className="mt-4 font-display text-2xl font-extrabold text-navy">Document verified</h1>
-            <p className="mt-1 text-sm text-ink-soft">{c.type === "itp" ? "Official EPTA certificates" : "Simulation test result reports"}</p>
-            <dl className="mt-6 grid gap-3 text-left text-sm">
-              <div className="flex justify-between gap-3 border-b border-line pb-2"><dt className="text-ink-soft">Number</dt><dd className="font-semibold">{c.number}</dd></div>
-              <div className="flex justify-between gap-3 border-b border-line pb-2"><dt className="text-ink-soft">Issued to</dt><dd className="font-semibold">{name ? maskName(name) : "-"}</dd></div>
-              <div className="flex justify-between gap-3 border-b border-line pb-2"><dt className="text-ink-soft">Total score</dt><dd className="font-semibold">{d.scores?.total ?? "-"}</dd></div>
-              <div className="flex justify-between gap-3"><dt className="text-ink-soft">Issued</dt><dd className="font-semibold">{c.issuedAt.toLocaleDateString("en-GB", { dateStyle: "long" })}</dd></div>
-            </dl>
-            <p className="mt-5 rounded-lg bg-canvas p-3 text-xs text-ink-soft">{c.type === "itp" ? "Official score from the test organizer." : "A practice report, not an official certificate. The score is an estimate."} The name is masked for privacy; match it against the document you received.</p>
-          </div>
-        ) : (
-          <div className="card border-red-300 text-center">
-            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-red-600 text-3xl text-white">!</span>
-            <h1 className="mt-4 font-display text-2xl font-extrabold text-navy">Document not found</h1>
-            <p className="mt-2 text-sm text-ink-soft">Number <b>{params.number}</b> is not registered. Check the number again or rescan the QR code on the document.</p>
-          </div>
-        )}
-      </main>
-      <PublicFooter />
-    </>
+    <main lang="id" className="min-h-dvh bg-white text-ei-navy">
+      <div className="mx-auto flex max-w-[720px] flex-col gap-7 px-4 py-10 sm:px-6 sm:py-16">
+        <p className="font-display text-lg font-bold">English Inspira AI</p>
+        <div className="flex items-center gap-5">
+          <span aria-hidden className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-full ${c ? "bg-ei-gold" : "bg-ei-danger-tint text-ei-danger"}`}>{c ? <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 13l4.5 4.5L19 7" /></svg> : <b className="text-3xl">!</b>}</span>
+          <div><h1 className="ei-h1">{c ? (c.resmi ? "Sertifikat ini asli" : "Laporan ini asli") : "Sertifikat tidak ditemukan"}</h1><p className="ei-sub">{c ? "Datanya cocok dengan catatan kami." : `Nomor ${params.number.slice(0, 40)} tidak ada di catatan kami.`}</p></div>
+        </div>
+        {c ? <>
+          <dl className="border-t border-ei-border">{isi.map(([k, v]) => <div key={k} className="grid grid-cols-[130px_1fr] gap-3 border-b border-ei-border py-3.5 sm:grid-cols-[170px_1fr]"><dt className="text-ei-muted">{k}</dt><dd className="break-words font-semibold">{v}</dd></div>)}</dl>
+          <p>{c.resmi ? "Cocokkan nama dan nomor ini dengan sertifikat yang Anda terima. Jika berbeda, sertifikat itu tidak sah." : "Ini laporan latihan dari simulasi, bukan sertifikat resmi. Skornya perkiraan, dan namanya disamarkan demi privasi."}</p>
+        </> : <p>Periksa lagi nomornya, atau pindai ulang kode QR di sertifikat. Bila tetap tidak ditemukan, hubungi penerbitnya lewat <Link href="/support" className="font-semibold text-ei-blue underline">formulir bantuan</Link>.</p>}
+      </div>
+    </main>
   );
 }

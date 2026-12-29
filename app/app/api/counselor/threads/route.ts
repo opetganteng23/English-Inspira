@@ -20,7 +20,7 @@ export async function GET() {
     return NextResponse.json({
       access: await counselorAccess(user._id),
       threads: threads.map((t) => ({
-        id: String(t._id), title: t.title ?? "Conversation", attemptId: t.attemptId ? String(t.attemptId) : null, updatedAt: t.updatedAt,
+        id: String(t._id), title: t.title ?? "Percakapan", attemptId: t.attemptId ? String(t.attemptId) : null, updatedAt: t.updatedAt,
         last: t.messages[t.messages.length - 1]?.content?.slice(0, 80) ?? "", open: t.actionPlan.filter((p) => !p.done).length,
       })),
     });
@@ -38,14 +38,14 @@ export async function POST(req: Request) {
     const user = await requireRole([...ROLES]);
     const { attemptId } = schema.parse(await req.json().catch(() => ({})));
     await connectDB();
-    let title = "New conversation";
+    let title = "Percakapan baru";
     if (attemptId) {
       if (!isValidObjectId(attemptId)) throw new HttpError(400, "Invalid attempt");
       const a = await Attempt.findOne({ _id: attemptId, userId: user._id, status: "submitted" }).select("kind").lean();
-      if (!a) throw new HttpError(404, "Test result not found");
+      if (!a) throw new HttpError(404, "Hasil tes ini tidak ditemukan.");
       const existing = await CounselorThread.findOne({ userId: user._id, attemptId });
       if (existing) return NextResponse.json({ id: String(existing._id), reused: true });
-      title = a.kind === "placement" ? "Placement result" : "Test result";
+      title = a.kind === "placement" ? "Hasil tes awal" : "Hasil tes";
     }
     const t = await CounselorThread.create({ userId: user._id, attemptId, title });
     return NextResponse.json({ id: String(t._id) }, { status: 201 });

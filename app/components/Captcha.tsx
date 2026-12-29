@@ -7,7 +7,7 @@ type Info = { mode: "turnstile"; siteKey: string } | { mode: "builtin"; token: s
 type TurnstileApi = { render: (el: HTMLElement, o: Record<string, unknown>) => string; remove: (id: string) => void };
 
 /** Pemeriksaan keamanan. `reload` berubah = muat tantangan baru (mis. setelah gagal masuk). */
-export function Captcha({ onChange, reload = 0 }: { onChange: (v: CaptchaValue) => void; reload?: number }) {
+export function Captcha({ onChange, reload = 0, id = false }: { onChange: (v: CaptchaValue) => void; reload?: number; /** Teks Indonesia untuk halaman peserta. */ id?: boolean }) {
   const [info, setInfo] = useState<Info | null>(null);
   const [answer, setAnswer] = useState("");
   const [err, setErr] = useState("");
@@ -17,8 +17,8 @@ export function Captcha({ onChange, reload = 0 }: { onChange: (v: CaptchaValue) 
   const load = useCallback(async () => {
     setErr(""); setAnswer(""); cb.current(null);
     try { const r = await fetch("/api/auth/captcha", { cache: "no-store" }); if (!r.ok) throw new Error(); setInfo(await r.json()); }
-    catch { setErr("Could not load the security check. Check your connection and try again."); }
-  }, []);
+    catch { setErr(id ? "Pemeriksaan keamanan belum termuat. Periksa koneksi Anda, lalu coba lagi." : "Could not load the security check. Check your connection and try again."); }
+  }, [id]);
   useEffect(() => { void load(); }, [load, reload]);
 
   // Cloudflare Turnstile
@@ -36,18 +36,18 @@ export function Captcha({ onChange, reload = 0 }: { onChange: (v: CaptchaValue) 
     return () => { if (id && w.turnstile) w.turnstile.remove(id); };
   }, [info]);
 
-  if (err) return <div className="flex flex-col gap-2 text-sm"><p role="alert" className="text-red-700">{err}</p><button type="button" className="self-start font-semibold text-brand" onClick={load}>Try again</button></div>;
-  if (!info) return <div className="h-[74px] animate-pulse rounded-xl bg-canvas" aria-label="Loading security check" />;
+  if (err) return <div className="flex flex-col gap-2 text-sm"><p role="alert" className="text-red-700">{err}</p><button type="button" className="self-start font-semibold text-brand" onClick={load}>{id ? "Coba lagi" : "Try again"}</button></div>;
+  if (!info) return <div className="h-[74px] animate-pulse rounded-xl bg-canvas" aria-label={id ? "Memuat pemeriksaan keamanan" : "Loading security check"} />;
   if (info.mode === "turnstile") return <div ref={box} className="min-h-[65px]" />;
   return (
     <div className="flex flex-col gap-1.5 text-sm font-semibold text-navy">
-      <span>Security check</span>
+      <span className={id ? "ei-label" : ""}>{id ? "Pemeriksaan keamanan" : "Security check"}</span>
       <div className="flex flex-wrap items-center gap-2">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={info.image} alt="Security check: type the characters shown" width={204} height={67} className="rounded-lg border border-line" />
-        <button type="button" onClick={load} className="min-h-[44px] rounded-lg px-3 text-sm font-semibold text-brand hover:bg-canvas" aria-label="Show different characters">New characters</button>
+        <img src={info.image} alt={id ? "Pemeriksaan keamanan: ketik karakter yang tampil" : "Security check: type the characters shown"} width={204} height={67} className="rounded-lg border border-line" />
+        <button type="button" onClick={load} className="min-h-[44px] rounded-lg px-3 text-sm font-semibold text-brand hover:bg-canvas" aria-label={id ? "Tampilkan karakter lain" : "Show different characters"}>{id ? "Ganti karakter" : "New characters"}</button>
       </div>
-      <input className="field font-normal uppercase tracking-[0.3em]" aria-label="Type the characters in the image" placeholder="Type the 5 characters" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={5} required
+      <input className={`${id ? "ei-field" : "field"} font-normal uppercase tracking-[0.3em] placeholder:normal-case placeholder:tracking-normal`} aria-label={id ? "Ketik karakter pada gambar" : "Type the characters in the image"} placeholder={id ? "Ketik 5 karakter" : "Type the 5 characters"} autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={5} required
         value={answer} onChange={(e) => { const a = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""); setAnswer(a); onChange(a.length === 5 ? { token: info.token, answer: a } : null); }} />
     </div>
   );
