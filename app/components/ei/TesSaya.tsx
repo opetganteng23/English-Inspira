@@ -54,7 +54,7 @@ export function TesSaya({ p }: { p: ProgramJson }) {
       <section><h2 className="ei-h2 mb-1">Tes berikutnya</h2>
         <ul>
           {!(p.status === "done" && o.status === "locked") && !(p.status === "done" && s.open && o.status === "locked") && <Baris ikon={s.open ? undefined : <Kunci />} judul="Simulasi EPTA" teks={s.open ? (s.last ? `Skor terakhir ${s.last.score}. Bisa diulang.` : "Sudah terbuka.") : `Terbuka setelah ${s.need} sesi latihan selesai.`} status={s.open ? "Terbuka" : "Terkunci"} href="/simulasi" />}
-          <Baris ikon={o.status === "locked" ? <Kunci /> : undefined} judul="Tes resmi EPTA" teks={o.status !== "locked" ? "Skor resmi dan sertifikat." : p.target ? `Terbuka saat skor simulasi mencapai target ${teksTarget(p.target)}.` : "Terbuka saat skor simulasi mencapai target Anda."} status={o.label} href="/itp" />
+          <Baris ikon={o.status === "locked" ? <Kunci /> : undefined} judul="Tes resmi EPTA" teks={o.status !== "locked" ? "Skor resmi dan sertifikat." : !o.needsTarget ? "Terbuka setelah satu simulasi selesai." : p.target ? `Terbuka saat skor simulasi mencapai target ${teksTarget(p.target)}.` : "Terbuka saat skor simulasi mencapai target Anda."} status={o.label} href="/itp" />
           {tambahan.map((t) => <Baris key={t.id} judul={t.name} teks={`${t.totalQuestions} soal, sekitar ${Math.round(t.totalSec / 60)} menit`} status={t.testMode ? "Mode uji" : undefined} href={t.inProgressAttemptId ? `/test-room/${t.inProgressAttemptId}` : `/tests/prepare/${t.id}`} aksi={t.inProgressAttemptId ? "Lanjutkan" : "Mulai"} />)}
         </ul>
       </section>

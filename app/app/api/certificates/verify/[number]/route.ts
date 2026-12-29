@@ -3,7 +3,7 @@ import { connectDB } from "@/lib/db";
 import { maskName } from "@/lib/crypto";
 import { limit, clientIp } from "@/lib/ratelimit";
 import { handleError } from "@/lib/rbac";
-import { CERT_NUMBER } from "@/lib/certificates";
+import { CERT_NUMBER, kedaluwarsa } from "@/lib/certificates";
 import { Certificate } from "@/models/Itp";
 import { User } from "@/models/User";
 
@@ -20,7 +20,7 @@ export async function GET(req: Request, { params }: { params: { number: string }
     const d = (c.data ?? {}) as { name?: string; scores?: { total?: number } };
     const name = d.name ?? (await User.findById(c.userId).select("name").lean())?.name ?? "";
     return NextResponse.json({
-      valid: true, type: c.type, number: c.number, issuedAt: c.issuedAt, holder: name ? (c.type === "itp" ? name : maskName(name)) : null, total: c.showScore === false ? null : d.scores?.total ?? null,
+      valid: true, type: c.type, number: c.number, issuedAt: c.issuedAt, validUntil: c.validUntil ?? null, expired: kedaluwarsa(c.validUntil), holder: name ? (c.type === "itp" ? name : maskName(name)) : null, total: c.showScore === false ? null : d.scores?.total ?? null,
       official: c.type === "itp", note: c.type === "itp" ? "Official score from the test organizer." : "A practice report from a simulation test, not an official certificate.",
     });
   } catch (e) {

@@ -28,7 +28,7 @@ function brand(doc: PDFKit.PDFDocument) {
 export async function certificatePdf(c: {
   type: "itp" | "sim_report"; number: string; issuedAt: Date; name: string; verifyUrl: string;
   scores: { listening?: number | null; structure?: number | null; reading?: number | null; total?: number | null };
-  title?: string; note?: string; testDate?: Date | string | null;
+  title?: string; note?: string; testDate?: Date | string | null; issuer?: string; validUntil?: Date | null;
 }) {
   const qr = await QRCode.toBuffer(c.verifyUrl, { margin: 1, width: 220 });
   if (c.type === "itp") return render((doc) => {
@@ -49,8 +49,10 @@ export async function certificatePdf(c: {
     });
     doc.image(qr, 410, 590, { width: 120 });
     doc.fillColor(GRAY).font("Regular").fontSize(9).text("Pindai untuk memeriksa keasliannya", 390, 714, { width: 160, align: "center" });
-    doc.fillColor(NAVY).fontSize(11).text(`Tanggal tes: ${tglId(c.testDate ?? c.issuedAt)}`, 60, 610).text(`Nomor: ${c.number}`, 60, 630).text(`Terbit: ${tglId(c.issuedAt)}`, 60, 650);
-    doc.fillColor(GRAY).fontSize(9).text(c.verifyUrl, 60, 680, { width: 310 });
+    doc.fillColor(NAVY).fontSize(11).text(`Tanggal tes: ${tglId(c.testDate ?? c.issuedAt)}`, 60, 592).text(`Terbit: ${tglId(c.issuedAt)}`, 60, 612);
+    if (c.validUntil) doc.text(`Berlaku sampai: ${tglId(c.validUntil)}`, 60, 632);
+    doc.text(`Nomor: ${c.number}`, 60, c.validUntil ? 652 : 632).text(`Penerbit: ${c.issuer || "English Inspira"}`, 60, c.validUntil ? 672 : 652);
+    doc.fillColor(GRAY).fontSize(9).text(c.verifyUrl, 60, 700, { width: 310 });
   });
   return render((doc) => {
     doc.rect(24, 24, 547, 794).lineWidth(2).strokeColor(BLUE).stroke();

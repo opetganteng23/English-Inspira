@@ -9,7 +9,7 @@ import type { ProgramJson } from "@/lib/program";
 import { useProgram } from "./PesertaShell";
 import { Actions, Balik, Gagal, Hero, Judul, Memuat, Salah } from "./ui";
 
-export type Sert = { id: string; type: "itp" | "sim_report"; number: string; issuedAt: string; showScore: boolean; verifyUrl: string; officialFile: { name: string } | null; data: { name?: string; testDate?: string; scores?: { listening?: number; structure?: number; reading?: number; total?: number } } };
+export type Sert = { id: string; type: "itp" | "sim_report"; number: string; issuedAt: string; issuer: string; validUntil: string | null; showScore: boolean; verifyUrl: string; officialFile: { name: string } | null; data: { name?: string; testDate?: string; scores?: { listening?: number; structure?: number; reading?: number; total?: number } } };
 export const useSertifikat = () => useApi<{ certificates: Sert[] }>("/api/certificates");
 
 export function KartuSertifikat({ c }: { c: Sert }) {
@@ -17,7 +17,7 @@ export function KartuSertifikat({ c }: { c: Sert }) {
     <div className="flex flex-col gap-5 rounded-3xl border-[5px] border-ei-gold bg-[#fffdf6] p-6 sm:p-8">
       <p className="font-display text-lg font-bold">English Inspira AI</p>
       <div><p className="ei-small">Diberikan kepada</p><p className="break-words font-display text-[26px] font-bold leading-tight">{c.data.name}</p></div>
-      <div><p>Skor resmi EPTA <b className="ei-num font-display text-[26px]">{c.data.scores?.total ?? "-"}</b></p><p className="ei-small">Tes tanggal {tglId(c.data.testDate ?? c.issuedAt)} · <span className="inline-block">No. {c.number}</span></p></div>
+      <div><p>Skor resmi EPTA <b className="ei-num font-display text-[26px]">{c.data.scores?.total ?? "-"}</b></p><p className="ei-small">Tes tanggal {tglId(c.data.testDate ?? c.issuedAt)} · <span className="inline-block">No. {c.number}</span></p><p className="ei-small">Diterbitkan oleh {c.issuer}{c.validUntil ? `, berlaku sampai ${tglId(c.validUntil)}` : ""}</p></div>
     </div>
   );
 }
@@ -34,7 +34,7 @@ function Bagikan({ c }: { c: Sert }) {
   const [url, setUrl] = useState(c.verifyUrl);
   useEffect(() => setUrl(`${window.location.origin}${c.verifyUrl}`), [c.verifyUrl]);
   const bawaan = `Saya baru menyelesaikan tes resmi EPTA${skor && n ? ` dengan skor ${n}` : ""}. Terima kasih untuk semua yang mendukung proses belajar saya.`;
-  const isi = teks ?? bawaan, terbit = new Date(c.data.testDate ?? c.issuedAt), nama = `Tes resmi EPTA${skor && n ? `, skor ${n}` : ""}`;
+  const isi = teks ?? bawaan, terbit = new Date(c.data.testDate ?? c.issuedAt), habis = c.validUntil ? new Date(c.validUntil) : null, nama = `Tes resmi EPTA${skor && n ? `, skor ${n}` : ""}`;
   async function ubah(v: boolean) {
     setSkor(v); setErr(""); setTeks(null); // teks ditulis ulang supaya skor tidak tertinggal di dalamnya
     try { await api(`/api/certificates/${c.id}`, { method: "PATCH", json: { showScore: v }, silent: true }); } catch (e) { setSkor(!v); setErr((e as Error).message); }
@@ -44,12 +44,12 @@ function Bagikan({ c }: { c: Sert }) {
   const buka = (u: string) => { window.open(u, "_blank", "noopener,noreferrer"); };
   async function jalan() {
     setOk(""); setErr(""); catat();
-    if (cara === "profil") { buka(`https://www.linkedin.com/profile/add?${new URLSearchParams({ startTask: "CERTIFICATION_NAME", name: nama, organizationName: "English Inspira AI", issueYear: String(terbit.getFullYear()), issueMonth: String(terbit.getMonth() + 1), certUrl: url, certId: c.number })}`); setOk("LinkedIn dibuka di tab baru. Bila tidak muncul, izinkan pop-up atau isi datanya dari daftar di atas."); }
+    if (cara === "profil") { buka(`https://www.linkedin.com/profile/add?${new URLSearchParams({ startTask: "CERTIFICATION_NAME", name: nama, organizationName: c.issuer, issueYear: String(terbit.getFullYear()), issueMonth: String(terbit.getMonth() + 1), certUrl: url, certId: c.number, ...(habis ? { expirationYear: String(habis.getFullYear()), expirationMonth: String(habis.getMonth() + 1) } : {}) })}`); setOk("LinkedIn dibuka di tab baru. Bila tidak muncul, izinkan pop-up atau isi datanya dari daftar di atas."); }
     else if (cara === "post") { const s = await salin(isi); buka(`https://www.linkedin.com/sharing/share-offsite/?${new URLSearchParams({ url })}`); setOk(s ? "Teks sudah disalin. Tempelkan di LinkedIn." : "LinkedIn dibuka. Salin teks di atas secara manual, lalu tempelkan di sana."); }
     else if (cara === "wa") { buka(`https://wa.me/?${new URLSearchParams({ text: `${isi} ${url}` })}`); setOk("WhatsApp dibuka di tab baru. Pilih sendiri penerimanya."); }
     else if (await salin(url)) setOk("Tautan sudah disalin."); else setErr("Tautan belum tersalin. Salin langsung dari kolom di atas.");
   }
-  const daftar: [string, string][] = [["Nama", nama], ["Penerbit", "English Inspira AI"], ["Tanggal terbit", tglId(terbit).split(" ").slice(1).join(" ")], ["ID kredensial", c.number], ["URL kredensial", url]];
+  const daftar: [string, string][] = [["Nama", nama], ["Penerbit", c.issuer], ["Tanggal terbit", tglId(terbit).split(" ").slice(1).join(" ")], ...(habis ? [["Berlaku sampai", tglId(habis).split(" ").slice(1).join(" ")] as [string, string]] : []), ["ID kredensial", c.number], ["URL kredensial", url]];
   return (
     <section className="ei-card flex flex-col gap-5">
       <h2 className="ei-h2">Bagikan</h2>
@@ -67,7 +67,7 @@ function Bagikan({ c }: { c: Sert }) {
 
 function BelumTerbit({ p }: { p: ProgramJson | null }) {
   const kini = p?.official.status === "locked" || !p ? 0 : 1;
-  const l: [string, string][] = [["Capai target di simulasi", "Terbuka setelah 6 sesi latihan selesai"], ["Kerjakan tes resmi", "Minta jadwalnya di halaman Tes resmi"], ["Unduh dan bagikan", "PDF, LinkedIn, WhatsApp, atau tautan"]];
+  const l: [string, string][] = [[p?.official.needsTarget ? "Capai target di simulasi" : "Selesaikan satu simulasi", "Terbuka setelah 6 sesi latihan selesai"], ["Kerjakan tes resmi", "Minta jadwalnya di halaman Tes resmi"], ["Unduh dan bagikan", "PDF, LinkedIn, WhatsApp, atau tautan"]];
   return (
     <>
       <Judul t="Sertifikat" s="Nanti sertifikat Anda tersimpan di halaman ini." />
