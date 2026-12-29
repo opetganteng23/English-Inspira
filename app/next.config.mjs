@@ -13,8 +13,8 @@ const nextConfig = {
   experimental: {
     // Wajib di Next 14 agar instrumentation.ts (penjadwal dalam-proses untuk PM2) dijalankan.
     instrumentationHook: true,
-    // Font bawaan pdfkit dibaca lewat fs saat runtime.
-    outputFileTracingIncludes: { "/api/**/*": ["./node_modules/pdfkit/js/data/**/*"] },
+    // Font bawaan pdfkit dan Poppins dibaca lewat fs saat runtime.
+    outputFileTracingIncludes: { "/api/**/*": ["./node_modules/pdfkit/js/data/**/*", "./public/fonts/*.ttf"], "/verify/**/*": ["./public/fonts/*.ttf"] },
     serverComponentsExternalPackages: ["bcrypt", "mongodb-memory-server", "mongoose", "pdfkit", "exceljs", "qrcode", "music-metadata", "pdf-parse", "node-cron", "mongodb-memory-server-core"],
   },
   // URL lama berbahasa Indonesia (tautan di email/notifikasi lama) dialihkan permanen ke URL bahasa Inggris.

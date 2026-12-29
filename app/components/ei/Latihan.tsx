@@ -10,7 +10,7 @@ import type { ItemView, PlanView } from "@/lib/practice";
 import type { ProgramJson } from "@/lib/program";
 import { Actions, Baris, Gagal, Hero, Judul, Memuat, Salah } from "./ui";
 
-export type Sesi = { id: string; kind: "plan" | "topic" | "sample" | "retry"; title: string; status: "active" | "done" | "replaced"; dayName: string | null; items: ItemView[]; correct: number; wrong: number };
+export type Sesi = { id: string; kind: "plan" | "topic" | "sample" | "retry"; title: string; campur: boolean; section: Bagian | null; status: "active" | "done" | "replaced"; dayName: string | null; items: ItemView[]; correct: number; wrong: number };
 type Isi = { plan: PlanView | null; topics: Record<Bagian, { topic: string; name: string; correct: number; total: number }[]>; retry: { ref: string; label: string; topic: string; section: string | null }[] };
 
 function useMulai() {
@@ -157,7 +157,7 @@ export function PemainSesi({ awal, contoh }: { awal: Sesi; contoh?: boolean }) {
   const a = q.answer, akhir = i === s.items.length - 1;
   return (
     <div className={`flex flex-col gap-5 ${q.passage ? "" : "max-w-[800px]"}`}>
-      <div className="flex flex-wrap items-center justify-between gap-3"><div><h1 ref={atas} tabIndex={-1} className="text-xl font-bold outline-none">{contoh || s.kind === "retry" ? `${namaBagian(q.section)}: ${q.topic}` : s.title}</h1><p className="ei-sub">Soal {i + 1} dari {s.items.length}</p></div><Link href={contoh ? "/home" : "/latihan"} className="ei-btn-line">{contoh ? "Keluar" : "Simpan & keluar"}</Link></div>
+      <div className="flex flex-wrap items-center justify-between gap-3"><div><h1 ref={atas} tabIndex={-1} className="text-xl font-bold outline-none">{contoh || s.kind === "retry" ? `${namaBagian(q.section)}: ${q.topic}` : s.title}</h1><p className="ei-sub">Soal {i + 1} dari {s.items.length}</p>{s.campur && s.section && <p className="ei-small">Soal khusus topik ini belum cukup, jadi sebagian diambil dari topik {namaBagian(s.section)} lain.</p>}</div><Link href={contoh ? "/home" : "/latihan"} className="ei-btn-line">{contoh ? "Keluar" : "Simpan & keluar"}</Link></div>
       <div aria-hidden className="flex gap-1.5">{s.items.map((x, n) => <span key={x.ref} className={`h-2 flex-1 rounded-full ${n <= i ? "bg-ei-gold" : "bg-ei-track"}`} />)}</div>
       <div className={q.passage ? "grid gap-6 lg:grid-cols-2" : ""}>
         {q.passage && <article lang="en" className="prose-ei max-h-[70dvh] overflow-y-auto rounded-2xl bg-ei-pale p-5 text-[17px] leading-relaxed" tabIndex={0} aria-label="Bacaan">{q.passage.title && <h2 className="!mt-0">{q.passage.title}</h2>}<div dangerouslySetInnerHTML={{ __html: q.passage.html }} /></article>}

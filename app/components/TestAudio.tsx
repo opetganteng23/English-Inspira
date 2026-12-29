@@ -172,7 +172,7 @@ function AudioBox({ attemptId, audioId, finished, instruction }: { attemptId: st
         const ok = await record((serverPos) => { if (serverPos > pos() + 1) play(serverPos); });
         if (!ok) { try { src.current?.stop(); } catch { /* */ } markPlaying(false); setPhase("done"); }
         return;
-      } catch (e) {
+      } catch {
         setPhase("error"); setMsg("Audio belum bisa diputar. Tekan Lanjutkan audio.");
         return;
       }

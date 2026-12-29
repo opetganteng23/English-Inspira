@@ -35,6 +35,9 @@ function IsiRuang({ params, setWatch, credit }: { params: { id: string }; setWat
   const [jeda, setJeda] = useState<JedaInfo | null>(null); // layar jeda di antara dua bagian
   const [akhir, setAkhir] = useState<{ kind: string; held: boolean } | null>(null); // tes sudah terkirim
   const [sembunyi, setSembunyi] = useState(false), [besar, setBesar] = useState(false), [bantuan, setBantuan] = useState(false), [keluar, setKeluar] = useState(false);
+  // Keluar dari layar penuh dicatat, jadi peserta perlu jalan kembali yang terlihat (laptop saja).
+  const [penuh, setPenuh] = useState(true);
+  useEffect(() => { const cek = () => setPenuh(isFullscreen()); cek(); return onFullscreenChange(cek); }, []);
   const [lewati, setLewati] = useState(false); // konfirmasi melewati soal kosong (tes satu arah)
   useEffect(() => { try { setSembunyi(localStorage.getItem("ei-waktu") === "0"); setBesar(localStorage.getItem("ei-teks") === "1"); } catch { /* penyimpanan tidak tersedia */ } }, []);
   const ingat = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* */ } };
@@ -126,9 +129,9 @@ function IsiRuang({ params, setWatch, credit }: { params: { id: string }; setWat
       if (d.secure) start = reachedRef.current;
       else {
         let saved = NaN;
-        try { saved = Number(sessionStorage.getItem(`ei-pos:${params.id}:${d.section.index}`)); } catch { /* penyimpanan tidak tersedia */ }
+        try { saved = Number(sessionStorage.getItem(`ei-pos:${params.id}:${d.section.index}`) ?? NaN); /* tanpa ?? NaN, null terbaca 0 dan peserta selalu kembali ke soal 1 */ } catch { /* penyimpanan tidak tersedia */ }
         const firstOpen = d.questions.findIndex((x) => !answered.has(x.id));
-        start = Number.isInteger(saved) && saved >= 0 && saved < d.questions.length ? saved : Math.max(0, firstOpen);
+        start = Number.isInteger(saved) && saved >= 0 && saved < d.questions.length ? saved : firstOpen < 0 ? d.questions.length - 1 : firstOpen;
       }
       setSt(d); setCur(start); setLeft(d.remainingSec); setConfirm(false); spent.current = {};
       for (const a of d.answers) if (a.timeSpentSec) spent.current[a.qid] = a.timeSpentSec;
@@ -364,6 +367,7 @@ function IsiRuang({ params, setWatch, credit }: { params: { id: string }; setWat
             {(!sembunyi || left < 300) && <p className="mr-1 text-right leading-tight" ><span role="timer" aria-label={`Sisa waktu ${mmss(left)}`} className={`ei-num block font-display text-2xl font-bold ${left < 300 ? "text-ei-gold-light" : ""}`}>{mmss(left)}</span><span className="text-sm text-ei-on-navy">{offline ? "waktu dijeda" : "sisa waktu"}</span></p>}
             <button type="button" className={hdr} aria-pressed={sembunyi} onClick={() => { setSembunyi(!sembunyi); ingat("ei-waktu", sembunyi ? "1" : "0"); }}>{sembunyi ? "Tampilkan waktu" : "Sembunyikan waktu"}</button>
             <button type="button" className={hdr} aria-pressed={besar} onClick={() => { setBesar(!besar); ingat("ei-teks", besar ? "0" : "1"); }}>{besar ? "Perkecil teks" : "Perbesar teks"}</button>
+            {!penuh && <span className="hidden md:block"><button type="button" className={hdr} onClick={() => void enterFullscreen()}>Layar penuh</button></span>}
             <button type="button" className={`${hdr} font-semibold`} aria-expanded={bantuan} onClick={() => setBantuan(!bantuan)}>Bantuan</button>
             <button type="button" className={hdr} onClick={() => setKeluar(true)}>Keluar</button>
           </div>

@@ -50,7 +50,7 @@ export function TesSaya({ p }: { p: ProgramJson }) {
     <>
       <Judul t="Tes saya" s="Tes yang bisa dikerjakan, yang akan datang, dan yang sudah selesai." />
       <KartuTes p={p} />
-      {sebelum ? <div className="grid items-start gap-8 lg:grid-cols-2"><Persiapan p={p} centang /><AturanTes /></div> : <AturanTes />}
+      {sebelum ? <div className="grid items-start gap-8 lg:grid-cols-2"><Persiapan p={p} centang /><AturanTes satuArah={p.placement?.secure ?? true} /></div> : <AturanTes satuArah={p.placement?.secure ?? true} />}
       <section><h2 className="ei-h2 mb-1">Tes berikutnya</h2>
         <ul>
           {!(p.status === "done" && o.status === "locked") && !(p.status === "done" && s.open && o.status === "locked") && <Baris ikon={s.open ? undefined : <Kunci />} judul="Simulasi EPTA" teks={s.open ? (s.last ? `Skor terakhir ${s.last.score}. Bisa diulang.` : "Sudah terbuka.") : `Terbuka setelah ${s.need} sesi latihan selesai.`} status={s.open ? "Terbuka" : "Terkunci"} href="/simulasi" />}

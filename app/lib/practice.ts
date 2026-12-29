@@ -146,7 +146,9 @@ export async function sessionView(s: PracticeSessionDoc) {
     return [{ ...pub, topic: topicName(pub.topic), ...(i.choice != null ? { answer: { choice: i.choice, correct: !!i.correct, key, explanation, transcript } } : {}) }];
   });
   const correct = items.filter((i) => i.answer?.correct).length;
-  return { id: String(s._id), kind: s.kind, title: s.title ?? "Latihan", status: s.status, planDay: s.planDay ?? null, dayName: s.planDay != null ? HARI6_LENGKAP[s.planDay] : null, items, correct, wrong: items.filter((i) => i.answer && !i.answer.correct).length };
+  // Soal khusus topik ini belum cukup di bank soal, jadi diisi soal lain dari bagian yang sama. Halaman mengatakannya terus terang.
+  const topik = s.topic ? kunciTopik(s.topic) : null, campur = !!topik && (s.kind === "plan" || s.kind === "topic") && [...m.values()].some((q) => kunciTopik(q.topic) !== topik);
+  return { id: String(s._id), kind: s.kind, title: s.title ?? "Latihan", campur, section: (s.section ?? null) as Bagian | null, status: s.status, planDay: s.planDay ?? null, dayName: s.planDay != null ? HARI6_LENGKAP[s.planDay] : null, items, correct, wrong: items.filter((i) => i.answer && !i.answer.correct).length };
 }
 
 /** Mulai sesi. Sesi yang masih tersimpan digantikan (hanya satu sesi yang disimpan). */

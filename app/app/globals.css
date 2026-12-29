@@ -123,6 +123,7 @@ img, video, canvas, svg { max-width: 100%; }
   .ei-row { @apply flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-ei-border py-3.5; }
   .ei-seg { @apply inline-flex min-h-[48px] items-center justify-center rounded-[14px] border border-ei-input bg-white px-4 text-base font-semibold text-ei-navy hover:bg-ei-pale aria-pressed:border-ei-navy aria-pressed:bg-ei-navy aria-pressed:text-white; }
   .ei-check { @apply h-6 w-6 shrink-0 cursor-pointer rounded accent-[var(--color-blue)]; }
+  .ei-field::-webkit-search-cancel-button { display: none; }
   .ei-num { font-variant-numeric: tabular-nums; }
 }
 /* Titik posisi di gunung: bergeser 400 ms saat satu tahap selesai (buku 4.6). */

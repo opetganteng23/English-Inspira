@@ -8,7 +8,7 @@ import { api, tgl } from "@/lib/client";
 
 type Ver = { version: number; at: string; changed: string[]; note: string; actor: string; snapshot: Record<string, unknown> };
 
-const NAME: Record<string, string> = { section: "Category", type: "Type", groupId: "Audio/passage group", stem: "Question text", options: "Answer options", answerKey: "Correct answer", explanation: "Explanation", tags: "Tags", difficulty: "Difficulty", status: "Status", source: "Source", assetIds: "Images", created: "Created" };
+const NAME: Record<string, string> = { section: "Category", type: "Type", groupId: "Audio/passage group", stem: "Question text", options: "Answer options", answerKey: "Correct answer", explanation: "Explanation", hint: "Practice hint", tags: "Tags", difficulty: "Difficulty", status: "Status", source: "Source", assetIds: "Images", created: "Created" };
 
 function show(field: string, v: unknown): string {
   if (v === null || v === undefined || v === "") return "(empty)";

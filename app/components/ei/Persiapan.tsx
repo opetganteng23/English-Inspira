@@ -78,7 +78,7 @@ export function Persiapan({ p, centang }: { p: ProgramJson; centang?: boolean })
   );
 }
 
-export function AturanTes() {
+export function AturanTes({ satuArah = true }: { satuArah?: boolean }) {
   return (
     <section id="aturan" className="ei-cream scroll-mt-6">
       <h2 className="ei-h3 mb-3">Aturan tes</h2>
@@ -86,7 +86,7 @@ export function AturanTes() {
         <li><b>Laptop atau PC</b> dengan Chrome atau Edge terbaru, bukan ponsel.</li>
         <li><b>Headset</b> dan koneksi stabil. Audio hanya diputar sekali.</li>
         <li><b>Layar penuh.</b> Anda membagikan layar bila diminta, dan keluar dari tab tes akan tercatat.</li>
-        <li><b>Satu arah.</b> Anda tidak bisa kembali ke soal sebelumnya.</li>
+        {satuArah ? <li><b>Satu arah.</b> Anda tidak bisa kembali ke soal sebelumnya.</li> : <li><b>Bagian berurutan.</b> Anda bisa kembali ke soal sebelumnya, tetapi tidak ke bagian yang sudah selesai.</li>}
         <li><b>Koneksi putus?</b> Jawaban tersimpan dan tes bisa dilanjutkan.</li>
       </ul>
     </section>

@@ -18,7 +18,7 @@ export function Mountain({ at = 0, className = "" }: { at?: number; className?: 
       <circle cx="475" cy="148" r="79" fill="var(--color-gold)" />
       <path d="M0 311 C60 262 150 250 225 304 L225 470 L0 470Z M440 236 C500 236 560 254 620 285 L620 470 L420 470Z" fill="#3463b3" />
       <path d="M367 130 C290 165 215 330 130 460 L440 470 C425 350 395 220 367 130Z" fill="#7097db" />
-      <path d="M367 130 C400 145 430 190 470 250 C520 325 570 400 625 440 L625 470 L425 470 C435 370 395 230 367 130Z" fill="#4b78c4" />
+      <path d="M367 130 C400 145 430 190 470 250 C520 325 575 405 652 470 L425 470 C435 370 395 230 367 130Z" fill="#4b78c4" />
       <path d="M0 435 C90 415 180 432 260 446 C330 458 400 455 440 451 C500 446 560 462 620 458 L620 620 L0 620Z" fill="var(--color-navy)" />
       <path d="M-3000 435H1V620H-3000Z M619 458H3620V620H619Z" fill="var(--color-navy)" />
       <path d="M367 53 L367 140" stroke="#fff" strokeWidth="7" strokeLinecap="round" />

@@ -1,6 +1,6 @@
 // Uji asap end-to-end MTS v2.2. Server dev harus jalan di :3100 dengan DB in-memory (MONGODB_URI kosong) dan ADMIN_EMAILS=admin@test.local.
 // CATATAN: jalankan terhadap server DEV (next dev): memakai /api/dev/* dan mode pemeliharaan tanpa cache; di mode produksi ~10 tes gagal karena itu.
-// Pakai: ADMIN_EMAILS=admin@test.local CRON_SECRET=testsecret npx next dev -p 3100 > dev.log 2>&1 &   lalu: LOG=dev.log node scripts/smoke.mjs
+// Pakai: ADMIN_EMAILS=admin@test.local CRON_SECRET=testsecret CAPTCHA_TEST_MODE=1 npx next dev -p 3100 > dev.log 2>&1 &   lalu: LOG=dev.log node scripts/smoke.mjs
 import fs from "node:fs";
 const U = "http://localhost:3100", LOG = process.env.LOG;
 let pass = 0, fail = 0;
@@ -12,6 +12,8 @@ async function req(jar, path, { method = "GET", json, form, headers = {} } = {})
   const h = { ...headers };
   if (jar?.c) h.cookie = jar.c;
   let body;
+  // Captcha wajib di masuk, daftar, dan lupa password; CAPTCHA_TEST_MODE=1 menerima jawaban ini di server lokal. `captcha: null` = uji tanpa captcha.
+  if (json && method === "POST" && /^\/api\/auth\/(login|register|forgot-password)$/.test(path)) json = json.captcha === null ? { ...json, captcha: undefined } : { captcha: { answer: "TEST1" }, ...json };
   if (json !== undefined) { h["content-type"] = "application/json"; body = JSON.stringify(json); }
   if (form) body = form;
   const r = await fetch(U + path, { method, headers: h, body, redirect: "manual" });
@@ -61,6 +63,10 @@ const csv = (rows) => { const f = new FormData(); f.append("file", new Blob([row
   ok(true, "admin pertama dari ADMIN_EMAILS bisa masuk");
   ok((await req(null, "/api/dev/seed", { method: "POST" })).status === 200, "seed (level, tes, institusi demo)");
 
+  // Modul bawaan mati (lib/features); uji ini memeriksa semuanya, jadi dinyalakan dulu seperti admin.
+  { const f = await req(admin, "/api/admin/settings/features"); const on = Object.fromEntries(Object.keys(f.data.value ?? f.data).map((k) => [k, !["programCycles", "aiSupport"].includes(k)]));
+    const s = await req(admin, "/api/admin/settings/features", { method: "PUT", json: on }); ok(s.status === 200, "admin menyalakan modul", J([f.data, s.data])); }
+
   console.log("\n== Parameter Sistem & level ==");
   let r = await req(admin, "/api/admin/params");
   ok(r.status === 200 && r.data.levels.length === 3 && r.data.params.length >= 10, "parameter + 3 level bawaan", J(r.data).slice(0, 200));
@@ -105,23 +111,24 @@ const csv = (rows) => { const f = new FormData(); f.append("file", new Blob([row
   r = await req(p1, `/api/tests/${sim.id}/start`, { method: "POST", json: {} }); ok(r.status === 403, "mulai simulasi sebelum placement ditolak", String(r.status));
   r = await req(p1, `/api/tests/${placement.id}/start`, { method: "POST", json: {} }); ok(r.status === 201, "mulai placement"); const aid = r.data.attemptId;
   r = await req(p1, `/api/tests/${placement.id}/start`, { method: "POST", json: {} }); ok(r.data.resumed === true && r.data.attemptId === aid, "mulai lagi = lanjutkan attempt yang sama");
-  let secs = 0;
+  let secs = 0, breaks = 0;
   for (;;) {
     r = await req(p1, `/api/attempts/${aid}`);
     if (r.data.status === "submitted") break;
+    if (r.data.status === "break") { const g = await req(p1, `/api/attempts/${aid}/advance`, { method: "POST", json: {} }); if (g.status !== 200) { ok(false, "lanjut dari jeda antarbagian", J(g.data)); break; } breaks++; continue; }
     secs++;
     const answers = r.data.questions.map((q, i) => ({ qid: q.id, choice: i % 2 === 0 ? 0 : 1, timeSpentSec: 5 }));
     const s = await req(p1, `/api/attempts/${aid}`, { method: "PATCH", json: { answers } });
     if (s.status !== 200) { ok(false, "simpan jawaban", J(s.data)); break; }
     if (r.data.section.index >= r.data.section.total - 1) { const sub = await req(p1, `/api/attempts/${aid}/submit`, { method: "POST", json: {} }); ok(sub.status === 200, "submit placement", J(sub.data)); }
-    else await req(p1, `/api/attempts/${aid}/advance`, { method: "POST", json: {} });
+    else await req(p1, `/api/attempts/${aid}/advance`, { method: "POST", json: { fromIdx: r.data.section.index } });
     if (secs > 5) break;
   }
-  ok(secs === 3, "placement 3 section dikerjakan berurutan", String(secs));
+  ok(secs === 3 && breaks === 2, "placement 3 section dikerjakan berurutan dengan jeda di antaranya", J([secs, breaks]));
   r = await req(p1, `/api/attempts/${aid}/result`);
   ok(r.status === 200 && r.data.scoreEst >= 310 && r.data.scoreEst <= 677 && r.data.sectionScores.length === 3, "hasil: skor 310–677 + 3 section", J(r.data).slice(0, 200));
   ok(Array.isArray(r.data.topicScores) && r.data.topicScores.length > 0, "skor per topik terhitung dari tag soal", String(r.data.topicScores?.length));
-  ok(r.data.review.every((x) => typeof x.answerKey === "number" && x.stem), "pembahasan semua soal terbuka setelah selesai");
+  ok(r.data.review === undefined && !/"(answerKey|stem|transcript)"/.test(J(r.data)), "hasil tidak memuat soal, kunci, atau transkrip (bank soal tidak bocor)");
   ok(r.data.level && r.data.level.quota > 0, "placement menetapkan level + kuota", J(r.data.level));
   const lvlName = r.data.level.name;
   r = await req(p1, "/api/home");
@@ -229,7 +236,7 @@ const csv = (rows) => { const f = new FormData(); f.append("file", new Blob([row
   const q3 = (await req(p1, `/api/attempts/${qa3}`)).data.questions[0].id;
   for (const c of [0, 1, 1, 2]) await req(p1, `/api/attempts/${qa3}`, { method: "PATCH", json: { answers: [{ qid: q3, choice: c, timeSpentSec: 2 }] } });
   await req(p1, `/api/attempts/${qa3}/submit`, { method: "POST", json: {} });
-  r = await req(p1, `/api/attempts/${qa3}/result`); ok(r.data.review[0].changes === 2 && r.data.review[0].yourChoice === 2, "jumlah ganti jawaban dihitung server (0→1→2 = 2 kali)", J(r.data.review[0]).slice(0, 120));
+  r = await req(p1, `/api/attempts/${qa3}/result`); ok(r.data.insights?.changes?.changed === 1 && r.data.insights.changes.stillWrong === 1, "ganti jawaban dihitung server dari jawaban pertama (0→1→2: tetap salah)", J(r.data.insights?.changes));
   r = await req(admin, `/api/admin/units/${uid}`, { method: "DELETE" }); ok(r.status === 409, "unit yang sudah dikerjakan tidak bisa dihapus");
   const ev = { kind: "material", refId: matRead.data.id, activeSec: 15 };
   r = await req(p1, "/api/events", { method: "POST", json: ev }); ok(r.status === 200 && r.data.idleTimeoutSec === 60, "heartbeat waktu aktif tercatat", J(r.data));
@@ -338,18 +345,32 @@ const csv = (rows) => { const f = new FormData(); f.append("file", new Blob([row
     const st = await req(p1, `/api/tests/${sim.id}/start`, { method: "POST", json: {} });
     if (st.status !== 201 && st.status !== 200) return { err: J(st.data) };
     const id = st.data.attemptId;
-    for (let n = 0; n < 4; n++) {
+    for (let n = 0; n < 7; n++) {
       const g = await req(p1, `/api/attempts/${id}`);
       if (g.data.status === "submitted") break;
+      if (g.data.status === "break") { await req(p1, `/api/attempts/${id}/advance`, { method: "POST", json: {} }); continue; }
       const answers = []; for (const q of g.data.questions) answers.push({ qid: q.id, choice: await keyOf(q.id), timeSpentSec: 4 });
       await req(p1, `/api/attempts/${id}`, { method: "PATCH", json: { answers } });
       if (g.data.section.index >= g.data.section.total - 1) await req(p1, `/api/attempts/${id}/submit`, { method: "POST", json: {} });
-      else await req(p1, `/api/attempts/${id}/advance`, { method: "POST", json: {} });
+      else await req(p1, `/api/attempts/${id}/advance`, { method: "POST", json: { fromIdx: g.data.section.index } });
     }
     await sleep(1500);
     return { id, result: (await req(p1, `/api/attempts/${id}/result`)).data };
   };
   const lvBefore = (await req(p1, "/api/home")).data.level.name;
+  // A-14: simulasi baru terbuka setelah enam sesi latihan selesai.
+  r = await req(p1, `/api/tests/${sim.id}/start`, { method: "POST", json: {} }); ok(r.status === 403, "simulasi terkunci sebelum enam sesi latihan", J([r.status, r.data]));
+  let sesi = 0;
+  for (; sesi < 6; sesi++) {
+    const s = await req(p1, "/api/practice", { method: "POST", json: { kind: "plan" } });
+    if (s.status !== 201) { ok(false, `mulai sesi latihan ${sesi + 1}`, J(s.data)); break; }
+    if (sesi === 0) ok(s.data.items.every((i) => !("key" in i) && !("explanation" in i) && !i.answer), "soal latihan dikirim tanpa kunci dan pembahasan");
+    let last;
+    for (const it of s.data.items) last = await req(p1, `/api/practice/${s.data.id}`, { method: "POST", json: { ref: it.ref, choice: 0 } });
+    if (last?.status !== 200) { ok(false, "jawab soal latihan", J(last?.data)); break; }
+  }
+  ok(sesi === 6, "enam sesi latihan selesai", String(sesi));
+  r = await req(p1, "/api/practice", { method: "POST", json: { kind: "plan" } }); ok(r.status === 409, "sesi ketujuh dalam seminggu ditolak dengan arahan");
   r = await req(p1, "/api/home"); ok(r.data.levelUp && typeof r.data.levelUp.up === "boolean" && r.data.levelUp.nextLevel, "beranda memuat status syarat naik level", J(r.data.levelUp));
   let pend = (await req(p1, "/api/study-plan")).data.items.filter((i) => i.status === "active" && i.priority === "high" && i.source === "auto");
   if (pend.length) {
@@ -394,7 +415,7 @@ const csv = (rows) => { const f = new FormData(); f.append("file", new Blob([row
 
   console.log("\n== Notifikasi, job harian, peta remedial, tinjauan Konselor ==");
   r = await req(p1, "/api/notifications"); ok(r.status === 200 && r.data.unread > 0 && r.data.items.some((n) => n.type === "placement_result" || n.title.includes("placement")), "notifikasi dalam aplikasi: hasil placement", J(r.data.items?.map((n) => n.title)));
-  ok(r.data.items.some((n) => /now at the/i.test(n.title)) && r.data.items.some((n) => /analysis/i.test(n.title)), "notifikasi naik level & analisis siap");
+  ok(r.data.items.some((n) => /level Anda naik/i.test(n.title)) && r.data.items.some((n) => /analisis/i.test(n.title)), "notifikasi naik level & analisis siap");
   r = await req(p1, "/api/notifications/read", { method: "POST", json: { all: true } }); ok(r.status === 200, "tandai semua dibaca");
   r = await req(p1, "/api/notifications"); ok(r.data.unread === 0, "jumlah belum dibaca menjadi 0");
   r = await req(null, "/api/notifications"); ok(r.status === 401, "notifikasi butuh login");
@@ -403,8 +424,8 @@ const csv = (rows) => { const f = new FormData(); f.append("file", new Blob([row
   // pengingat H-2: item coach berdeadline 1 hari → job harian mengirim satu notifikasi, sekali saja
   await req(coach, `/api/coach/participants/${pid}`, { method: "POST", json: { action: "add_plan", title: "Latihan mendesak H-2", dueInDays: 1 } });
   r = await req(null, "/api/cron/daily", { headers: { authorization: "Bearer testsecret" } }); ok(r.status === 200 && r.data.reminders && r.data.reminders.plan >= 1, "job harian: pengingat deadline rencana", J(r.data));
-  r = await req(p1, "/api/notifications"); ok(r.data.items.filter((n) => /deadline/i.test(n.title)).length === 1, "pengingat H-2 diterima sekali");
-  r = await req(null, "/api/cron/daily", { headers: { authorization: "Bearer testsecret" } }); r = await req(p1, "/api/notifications"); ok(r.data.items.filter((n) => /deadline/i.test(n.title)).length === 1, "job harian kedua tidak menggandakan pengingat");
+  r = await req(p1, "/api/notifications"); ok(r.data.items.filter((n) => /jatuh tempo/i.test(n.title)).length === 1, "pengingat H-2 diterima sekali");
+  r = await req(null, "/api/cron/daily", { headers: { authorization: "Bearer testsecret" } }); r = await req(p1, "/api/notifications"); ok(r.data.items.filter((n) => /jatuh tempo/i.test(n.title)).length === 1, "job harian kedua tidak menggandakan pengingat");
 
   // peringatan kontrak
   await req(admin, `/api/admin/institutions/${iB}`, { method: "PATCH", json: { name: "Kampus Lain", code: "KLAIN", seats: 5, status: "active", contractEnd: new Date(Date.now() + 5 * 86400000).toISOString() } });
@@ -460,12 +481,12 @@ const csv = (rows) => { const f = new FormData(); f.append("file", new Blob([row
   r = await req(admin, `/api/admin/itp-registrations/${regId}`, { method: "PATCH", json: { docStatus: "rejected" } }); ok(r.status === 400, "tolak dokumen tanpa alasan ditolak");
   r = await req(admin, `/api/admin/itp-registrations/${regId}`, { method: "PATCH", json: { docStatus: "valid" } }); ok(r.data.status === "confirmed", "dokumen valid: terkonfirmasi");
   r = await req(admin, `/api/admin/itp-registrations/${regId}`, { method: "PUT", json: { listening: 99, structure: 50, reading: 50 } }); ok(r.status === 400, "skor di luar 31–68 ditolak");
-  r = await req(admin, `/api/admin/itp-registrations/${regId}`, { method: "PUT", json: { listening: 50, structure: 52, reading: 51 } }); ok(r.status === 200 && r.data.total === 510 && /^EPTA-ITP-\d{4}-\d{4}$/.test(r.data.certificateNumber), "skor resmi: total 510 + nomor sertifikat", J(r.data)); const certNo = r.data.certificateNumber;
+  r = await req(admin, `/api/admin/itp-registrations/${regId}`, { method: "PUT", json: { listening: 50, structure: 52, reading: 51 } }); ok(r.status === 200 && r.data.total === 510 && /^EPTA-OFC-\d{4}-[0-9A-Z]{5}-[0-9A-Z]{5}$/.test(r.data.certificateNumber), "skor resmi: total 510 + nomor sertifikat", J(r.data)); const certNo = r.data.certificateNumber;
   r = await req(admin, `/api/admin/itp-registrations/${regId}`, { method: "PUT", json: { listening: 50, structure: 52, reading: 51 } });
   r = await req(p1, "/api/certificates"); const itpCerts = r.data.certificates.filter((c) => c.type === "itp"); ok(itpCerts.length === 1, "sertifikat tidak dobel saat skor disimpan ulang");
   r = await req(p1, `/api/certificates/${itpCerts[0].id}/pdf`); const cpdf = Buffer.from(await r.res.arrayBuffer()); ok(r.status === 200 && cpdf.subarray(0, 4).toString() === "%PDF", "PDF sertifikat valid");
   r = await req(coachB, `/api/certificates/${itpCerts[0].id}/pdf`); ok(r.status === 404 || r.status === 403, "PDF sertifikat orang lain ditolak");
-  r = await req(null, `/api/certificates/verify/${certNo}`); ok(r.status === 200 && r.data.valid && r.data.total === 510 && !J(r.data).includes("Peserta Satu"), "verifikasi publik: nama disamarkan", J(r.data));
+  r = await req(null, `/api/certificates/verify/${certNo}`); ok(r.status === 200 && r.data.valid && r.data.total === 510 && r.data.holder === "Peserta Satu" && !/nik|email|phone|3201010101010001|@test/i.test(J(r.data)), "verifikasi publik sertifikat resmi: nama dan skor tampil, tanpa NIK dan kontak", J(r.data));
   r = await req(null, "/api/certificates/verify/EPTA-ITP-2026-9999"); ok(r.status === 404, "nomor palsu 404");
   r = await req(admin, `/api/admin/itp-sessions/${sess}/export.xlsx`); const xx = Buffer.from(await r.res.arrayBuffer()); ok(r.status === 200 && xx.subarray(0, 2).toString() === "PK", "ekspor roster .xlsx");
 
@@ -509,11 +530,12 @@ const csv = (rows) => { const f = new FormData(); f.append("file", new Blob([row
   console.log("\n== Kedaluwarsa kontrak & penonaktifan ==");
   r = await req(admin, `/api/admin/institutions/${iA}`, { method: "PATCH", json: { name: "Kampus Uji", code: "KUJI", seats: 3, status: "active", contractStart: new Date(Date.now() - 20 * 86400000).toISOString(), contractEnd: new Date(Date.now() - 86400000).toISOString() } });
   ok(r.status === 200, "kontrak diubah ke masa lalu");
-  r = await req(p1, "/api/home"); ok(r.status === 401 || r.status === 403, "peserta lama langsung kehilangan akses", String(r.status));
+  r = await req(p1, "/api/home"); ok(r.status === 401 || r.status === 403, "peserta lama langsung kehilangan akses belajar", String(r.status));
+  r = await req(p1, `/api/attempts/${aid}/result`); ok(r.status === 200, "setelah akses berakhir, hasil tes tetap terbuka (5.15)", J([r.status, r.data]).slice(0, 160));
   const otpCount = () => (logText().match(/to=p2@test\.local\nsubject=\d{6} (?:is your|adalah)/g) ?? []).length;
   const beforeOtp = otpCount();
   await req(null, "/api/auth/request-otp", { method: "POST", json: { email: "p2@test.local" } }); await sleep(1500);
-  ok(otpCount() === beforeOtp, "OTP tidak dikirim ke peserta yang aksesnya berakhir", `${beforeOtp} -> ${otpCount()}`);
+  ok(otpCount() === beforeOtp + 1, "peserta yang aksesnya berakhir tetap bisa masuk untuk melihat miliknya (5.15)", `${beforeOtp} -> ${otpCount()}`);
   r = await req(admin, `/api/admin/institutions/${iA}`, { method: "PATCH", json: { name: "Kampus Uji", code: "KUJI", seats: 3, status: "active", contractEnd: new Date(Date.now() + 90 * 86400000).toISOString() } });
   r = await req(p1, "/api/home"); ok(r.status === 200, "perpanjang kontrak memulihkan akses semua peserta");
   r = await req(admin, `/api/admin/participants/${pid}`, { method: "POST", json: { action: "disable" } }); ok(r.status === 200, "admin nonaktifkan peserta");
@@ -538,14 +560,6 @@ const csv = (rows) => { const f = new FormData(); f.append("file", new Blob([row
 
   console.log("\n== Daftar dengan kode institusi, password, lupa password ==");
   {
-    const mailCode = async (email, kind) => {
-      for (let i = 0; i < 25; i++) {
-        await sleep(300);
-        const all = [...logText().matchAll(new RegExp(`to=(\\S+)\\nsubject=(\\d{6}) adalah kode ${{ verification: "verifikasi", "sign-in": "masuk" }[kind] ?? kind}`, "g"))].filter((m) => m[1] === email);
-        if (all.length) return all[all.length - 1][2];
-      }
-      return null;
-    };
     const resetToken = async (email) => {
       for (let i = 0; i < 25; i++) {
         await sleep(300);
@@ -562,15 +576,11 @@ const csv = (rows) => { const f = new FormData(); f.append("file", new Blob([row
     ok(r.status === 400, "daftar dengan kode institusi salah ditolak");
     r = await req(null, "/api/auth/register", { method: "POST", json: { givenName: "Peserta", surname: "Daftar", email: em, password: "pendek", code: "kdaftar" } });
     ok(r.status === 400, "password < 8 karakter ditolak");
-    r = await req(null, "/api/auth/register", { method: "POST", json: { givenName: "Peserta", surname: "Daftar", email: em, password: "rahasia123", code: "kdaftar" } });
-    ok(r.status === 200, "daftar: kode verifikasi dikirim", J(r.data));
-    r = await req(null, "/api/auth/login", { method: "POST", json: { email: em, password: "rahasia123" } });
-    ok(r.status === 400, "belum verifikasi email: login password ditolak");
-    const vcode = await mailCode(em, "verification");
-    ok(!!vcode, "email verifikasi berisi kode di judul");
+    r = await req(null, "/api/auth/register", { method: "POST", json: { givenName: "Peserta", surname: "Daftar", email: em, password: "rahasia123", code: "kdaftar", captcha: null } });
+    ok(r.status === 400 && r.data.code === "captcha", "daftar tanpa pemeriksaan keamanan ditolak", J(r.data));
     const jarR = { c: "" };
-    r = await req(jarR, "/api/auth/register/verify", { method: "POST", json: { email: em, code: vcode } });
-    ok(r.status === 200 && r.data.needsConsent === true && !!jarR.c, "verifikasi: akun aktif, masuk, lanjut ke persetujuan data", J(r.data));
+    r = await req(jarR, "/api/auth/register", { method: "POST", json: { givenName: "Peserta", surname: "", email: em, password: "rahasia123", code: "kdaftar" } });
+    ok(r.status === 201 && r.data.needsConsent === true && !!jarR.c, "daftar tanpa nama belakang: akun jadi, langsung masuk, lanjut ke persetujuan data", J(r.data));
     r = await req(null, "/api/auth/register", { method: "POST", json: { givenName: "Orang", surname: "Lain", email: "lain@test.local", password: "rahasia123", code: "KDAFTAR" } });
     ok(r.status === 409, "kursi institusi penuh: daftar ditolak");
     r = await req(null, "/api/auth/register", { method: "POST", json: { givenName: "Penyerang", surname: "Uji", email: em, password: "bukanmilik1", code: "KUJI" } });
