@@ -2,13 +2,17 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Pager } from "@/components/Pager";
 import { useApi } from "@/lib/useApi";
-import { tgl } from "@/lib/client";
+import { api, tgl } from "@/lib/client";
+import { askDanger, askConfirm } from "@/components/Feedback";
+import { Modal } from "@/components/Modal";
+import { ImportPanel } from "@/components/ImportPanel";
 import { Loading, ErrorNote } from "@/components/Charts";
 import { DetailModal, STATUS } from "@/components/ParticipantAdminPanel";
 
-type Row = { id: string; name: string | null; email: string; status: string; institution: string | null; level: string | null; scoreEst: number | null; placementDone: boolean; qaTester?: boolean; quota: { used: number; total: number } | null; tests: number; lastAt: string | null; lastLoginAt: string | null; createdAt?: string; branch?: string | null; age?: number | null; pending?: { score: number | null; level: string | null; held: boolean; releaseAt: string } | null };
+type Row = { id: string; name: string | null; email: string; status: string; institution: string | null; level: string | null; scoreEst: number | null; placementDone: boolean; qaTester?: boolean; locked?: boolean; quota: { used: number; total: number } | null; tests: number; lastAt: string | null; lastLoginAt: string | null; createdAt?: string; branch?: string | null; age?: number | null; pending?: { score: number | null; level: string | null; held: boolean; releaseAt: string } | null };
 
 type Card = { id: string; name: string; code: string; batch: string | null; status: string; total: number; active: number; invited: number; disabled: number; placed: number };
 type Opt = { id: string; label: string; test?: string; name?: string };
@@ -17,19 +21,20 @@ const EMPTY: F = { q: "", status: "", placement: "", session: "", level: "", bra
 const SIZE_KEY = "ei-participants-size";
 
 export default function Peserta() {
-  const initial = typeof window === "undefined" ? new URLSearchParams() : new URLSearchParams(window.location.search);
+  const initial = useSearchParams(); // sama di server dan browser, jadi tautan langsung ke satu institusi tidak memicu galat hidrasi
   const [inst, setInstState] = useState<string>(initial.get("institution") ?? "");
   const [f, setF] = useState<F>({ ...EMPTY, status: initial.get("status") ?? "" });
   const [qInput, setQInput] = useState("");
   const [page, setPage] = useState(1);
-  const [size, setSizeState] = useState(() => { try { return Number(localStorage.getItem(SIZE_KEY)) || 50; } catch { return 50; } });
+  const [size, setSizeState] = useState(50);
+  useEffect(() => { try { const n = Number(localStorage.getItem(SIZE_KEY)); if (n) setSizeState(n); } catch { /* */ } }, []);
   const setSize = (n: number) => { setSizeState(n); setPage(1); try { localStorage.setItem(SIZE_KEY, String(n)); } catch { /* */ } };
   const setInst = (id: string) => { setInstState(id); setPage(1); try { const u = new URL(window.location.href); if (id) u.searchParams.set("institution", id); else u.searchParams.delete("institution"); history.replaceState(null, "", u); } catch { /* */ } };
   const set = (patch: Partial<F>) => { setF({ ...f, ...patch }); setPage(1); };
   // Ketik dulu, cari setelah jeda singkat (tidak memuat ulang di setiap huruf).
   useEffect(() => { const t = setTimeout(() => { if (qInput !== f.q) set({ q: qInput }); }, 350); return () => clearTimeout(t); }); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const cards = useApi<{ cards: Card[] }>("/api/admin/participants/summary");
+  const cards = useApi<{ canManage: boolean; cards: Card[] }>("/api/admin/participants/summary");
   const filtered = !!(f.q || f.status || f.placement || f.session || f.level || f.branch || f.age);
   const showCards = !inst && !filtered;
   const qs = new URLSearchParams({ page: String(page), size: String(size), sort: f.sort });
@@ -41,6 +46,30 @@ export default function Peserta() {
   const card = cards.data?.cards.find((c) => c.id === inst);
   const [sel, setSel] = useState<string | null>(null);
   const goPage = (p: number) => { setPage(p); window.scrollTo?.({ top: 0 }); document.querySelector("main")?.scrollTo?.({ top: 0 }); };
+  // Pilihan baris untuk aksi massal; dikosongkan setiap daftar berganti.
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [adding, setAdding] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ text: string; skipped: { email: string; reason: string }[] } | null>(null);
+  const [err, setErr] = useState("");
+  useEffect(() => { setPicked(new Set()); }, [data]);
+  const can = !!cards.data?.canManage, list = data?.participants ?? [];
+  const chosen = list.filter((p) => picked.has(p.id));
+  const toggle = (id: string) => setPicked((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
+  async function bulk(action: "resend_invitation" | "disable" | "enable", rows: Row[]) {
+    const n = rows.length, people = n === 1 ? "1 participant" : `${n} participants`;
+    let reason: string | null = "";
+    if (action === "disable") reason = await askDanger(`Deactivate ${people}?`, { title: "Deactivate accounts", confirmLabel: `Deactivate ${n}`, reason: "optional", impact: ["They are signed out and can no longer sign in.", "Their seats become free for others.", "Test history stays, and the accounts can be activated again."] });
+    else if (!(await askConfirm(action === "enable" ? `Activate ${people} again? Each one uses a seat.` : `Send the invitation email again to ${people}? Their earlier links stop working.`, { confirmLabel: action === "enable" ? "Activate" : "Send", danger: false }))) reason = null;
+    if (reason === null) return;
+    setBusy(true); setErr(""); setNote(null);
+    try {
+      const r = await api<{ done: number; skipped: { email: string; reason: string }[] }>("/api/admin/participants/bulk", { json: { ids: rows.map((p) => p.id), action, reason: reason || undefined } });
+      setNote({ text: `${r.done} ${action === "resend_invitation" ? "invitation(s) sent again" : action === "disable" ? "account(s) deactivated" : "account(s) activated"}${r.skipped.length ? `, ${r.skipped.length} skipped` : ""}.`, skipped: r.skipped });
+      reload(); cards.reload();
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  }
+  const pickInvited = chosen.filter((p) => p.status === "invited"), pickOn = chosen.filter((p) => p.status !== "disabled"), pickOff = chosen.filter((p) => p.status === "disabled");
   const reset = () => { setF(EMPTY); setQInput(""); setPage(1); };
 
   // Judul kolom yang bisa diklik untuk mengurutkan.
@@ -49,14 +78,17 @@ export default function Peserta() {
     const next = f.sort === asc && desc ? desc : asc;
     return <button className={`inline-flex items-center gap-1 font-semibold uppercase ${on ? "text-brand" : ""}`} onClick={() => set({ sort: next })} title={`Sort by ${label.toLowerCase()}`}>{label}<span aria-hidden className="text-[10px]">{on ? (f.sort === desc ? "▼" : "▲") : "↕"}</span></button>;
   };
-  const sel_ = "field w-auto min-w-[150px]";
+  const sel_ = "field w-full sm:w-auto sm:min-w-[150px]";
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="min-w-0 flex-1 basis-72">
         {inst && <button className="text-sm font-semibold text-brand" onClick={() => { setInst(""); reset(); }}>← All institutions</button>}
         <h1 className="page-title">{card ? card.name : "Participants"}</h1>
-        <p className="text-sm text-ink-soft">{card ? `${card.total.toLocaleString("en-US")} participants · ${card.active} active · ${card.invited} awaiting activation · ${card.disabled} inactive` : showCards ? "Choose an institution to see its participants, or search everyone by name or email. Participants are added from the Institutions menu." : "Results across all institutions"}</p>
+        <p className="text-sm text-ink-soft">{card ? `${card.total.toLocaleString("en-US")} participants · ${card.active} active · ${card.invited} awaiting activation · ${card.disabled} inactive` : showCards ? "Choose an institution to see its participants, or search everyone by name or email." : "Results across all institutions"}</p>
+      </div>
+      {can && card && card.id !== "none" && card.status === "active" && <button className="btn-solid" onClick={() => setAdding(true)}>+ Add participants</button>}
       </div>
 
       <section className={`flex flex-col gap-3 ${showCards ? "" : "card"}`} aria-label="Filters">
@@ -75,7 +107,17 @@ export default function Peserta() {
         {!showCards && data && <Pager page={page} pages={data.pages} total={data.total} size={size} onPage={goPage} onSize={setSize} />}
       </section>
 
-      <ErrorNote text={error || cards.error} />
+      {note && <div role="status" className="rounded-lg bg-success-tint p-3 text-sm text-success"><p>{note.text}</p>{note.skipped.length > 0 && <ul className="mt-1 list-disc pl-5 text-ink">{note.skipped.slice(0, 10).map((s) => <li key={s.email}>{s.email}: {s.reason}</li>)}{note.skipped.length > 10 && <li>and {note.skipped.length - 10} more</li>}</ul>}</div>}
+      <ErrorNote text={error || cards.error || err} />
+      {!showCards && can && list.length > 0 && (
+        <div className="flex min-h-[52px] flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-sm" aria-label="Actions for selected participants">
+          <label className="flex min-h-[36px] items-center gap-2 font-semibold text-navy"><input type="checkbox" className="h-5 w-5" checked={chosen.length === list.length} ref={(el) => { if (el) el.indeterminate = chosen.length > 0 && chosen.length < list.length; }} onChange={() => setPicked(chosen.length === list.length ? new Set() : new Set(list.map((p) => p.id)))} />{chosen.length ? `${chosen.length} selected` : "Select all on this page"}</label>
+          {pickInvited.length > 0 && <button className="btn-outline !min-h-[36px]" disabled={busy} onClick={() => bulk("resend_invitation", pickInvited)}>Resend invitation ({pickInvited.length})</button>}
+          {pickOn.length > 0 && <button className="btn-outline !min-h-[36px]" disabled={busy} onClick={() => bulk("disable", pickOn)}>Deactivate ({pickOn.length})</button>}
+          {pickOff.length > 0 && <button className="btn-outline !min-h-[36px]" disabled={busy} onClick={() => bulk("enable", pickOff)}>Activate ({pickOff.length})</button>}
+          {busy && <span className="text-ink-soft">Working…</span>}
+        </div>
+      )}
       {showCards ? (cards.loading && !cards.data ? <Loading /> : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {cards.data?.cards.map((c) => (
@@ -98,13 +140,13 @@ export default function Peserta() {
           <thead><tr><th><Sort label="Participant" asc="name" desc="name_desc" /></th><th><Sort label="Status" asc="status" /></th><th><Sort label="Branch" asc="branch" /></th><th><Sort label="Age" asc="age" desc="age_desc" /></th><th>Level</th><th><Sort label="Score" asc="score" desc="score_asc" /></th><th>Coaching quota</th><th>Tests</th><th><Sort label="Joined" asc="newest" /></th><th /></tr></thead>
           <tbody>
             {data?.participants.map((p, i) => (
-              <tr key={p.id}>
-                <td className="font-semibold text-navy"><span className="mr-2 text-xs font-normal text-ink-soft">{(page - 1) * size + i + 1}.</span>{p.name ?? "(no name yet)"}{p.qaTester && <span className="ml-2 rounded-full bg-accent-tint px-2 py-0.5 text-xs font-semibold text-accent-dark">QA</span>}<br /><span className="text-xs font-normal text-ink-soft">{p.email}{p.institution && !inst ? ` · ${p.institution}` : ""}</span></td>
-                <td><span className={STATUS[p.status]?.[1] ?? "badge-muted"}>{STATUS[p.status]?.[0] ?? p.status}</span></td>
+              <tr key={p.id} className={picked.has(p.id) ? "!bg-brand-tint" : ""}>
+                <td className="font-semibold text-navy">{can && <input type="checkbox" className="mr-2 h-5 w-5 align-middle" aria-label={`Select ${p.name ?? p.email}`} checked={picked.has(p.id)} onChange={() => toggle(p.id)} />}<span className="mr-2 text-xs font-normal text-ink-soft">{(page - 1) * size + i + 1}.</span>{p.name ?? "(no name yet)"}{p.qaTester && <span className="ml-2 rounded-full bg-accent-tint px-2 py-0.5 text-xs font-semibold text-accent-dark">QA</span>}<br /><span className="text-xs font-normal text-ink-soft">{p.email}{p.institution && !inst ? ` · ${p.institution}` : ""}</span></td>
+                <td><span className={`${STATUS[p.status]?.[1] ?? "badge-muted"} whitespace-nowrap`}>{STATUS[p.status]?.[0] ?? p.status}</span>{p.locked && <span className="badge-bad ml-1" title="Too many wrong passwords. Reset the password to unlock.">Locked</span>}</td>
                 <td className="text-xs">{p.branch ?? "-"}</td><td>{p.age ?? "-"}</td>
                 <td>{p.level ?? p.pending?.level ?? (p.placementDone ? "-" : "No placement yet")}{!p.level && p.pending && <span className="block text-[11px] text-accent-dark" title="The participant cannot see this result yet">{p.pending.held ? "held (not released)" : `releases ${new Date(p.pending.releaseAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" })} WIB`}</span>}</td><td>{p.scoreEst ?? p.pending?.score ?? "-"}</td><td>{p.quota ? `${p.quota.used}/${p.quota.total}` : "-"}</td><td>{p.tests}</td>
                 <td className="text-xs text-ink-soft">{p.createdAt ? tgl(p.createdAt) : "-"}</td>
-                <td className="whitespace-nowrap text-right"><Link href={`/admin/participants/${p.id}`} className="mr-3 font-semibold text-brand">Dashboard</Link><button className="font-semibold text-brand" onClick={() => setSel(p.id)}>Manage</button></td>
+                <td className="whitespace-nowrap text-right"><Link href={`/admin/participants/${p.id}`} className="mr-3 font-semibold text-brand">Dashboard</Link><button className="font-semibold text-brand" onClick={() => setSel(p.id)}>{can ? "Manage" : "Details"}</button></td>
               </tr>
             ))}
             {data?.participants.length === 0 && <tr><td colSpan={10} className="p-6 text-center text-ink-soft">No participants match these filters. {filtered && <button className="font-semibold text-brand" onClick={reset}>Clear filters</button>}</td></tr>}
@@ -112,7 +154,8 @@ export default function Peserta() {
         </table></div>
       )}
       {!showCards && data && data.pages > 1 && <Pager page={page} pages={data.pages} total={data.total} size={size} onPage={goPage} onSize={setSize} />}
-      {sel && <DetailModal id={sel} onClose={() => { setSel(null); reload(); }} />}
+      {sel && <DetailModal id={sel} onClose={() => { setSel(null); reload(); cards.reload(); }} />}
+      {adding && card && <Modal title={`${card.name}: add participants`} wide onClose={() => { setAdding(false); reload(); cards.reload(); }}><ImportPanel base={`/api/admin/institutions/${card.id}`} /></Modal>}
     </div>
   );
 }

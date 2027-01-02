@@ -45,7 +45,7 @@ async function scheduleOf(userId: Types.ObjectId) {
 async function find(id: string) {
   if (!isValidObjectId(id)) throw new HttpError(404, "Participant not found");
   await connectDB();
-  const u = await User.findOne({ _id: id, role: "participant" });
+  const u = await User.findOne({ _id: id, role: "participant" }).select("+lockedAt");
   if (!u) throw new HttpError(404, "Participant not found");
   return u;
 }
@@ -65,8 +65,9 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
     const lv = new Map(levels.map((l) => [String(l._id), l.name]));
     await audit(admin._id, "participant.view", params.id);
     return NextResponse.json({
+      canManage: admin.role === "admin",
       profile: { id: String(u._id), name: u.name, givenName: u.givenName ?? splitName(u.name).givenName, surname: u.surname ?? splitName(u.name).surname, email: u.email, phone: u.phone, status: u.status, institution: inst?.name ?? null, consentAt: u.consentAt ?? null, lastLoginAt: u.lastLoginAt ?? null, createdAt: u.createdAt,
-        level: u.currentLevelId ? lv.get(String(u.currentLevelId)) ?? null : null, scoreEst: u.currentScoreEst ?? null, placementDone: !!u.placementAttemptId, placementRetakeAllowed: u.placementRetakeAllowed, qaTester: !!u.qaTester },
+        level: u.currentLevelId ? lv.get(String(u.currentLevelId)) ?? null : null, scoreEst: u.currentScoreEst ?? null, placementDone: !!u.placementAttemptId, placementRetakeAllowed: u.placementRetakeAllowed, qaTester: !!u.qaTester, locked: !!u.lockedAt, deleted: !!u.deletedAt },
       enrollment: enr ? { status: enr.status, startsAt: enr.startsAt, expiresAt: enr.expiresAt ?? null } : null,
       quotas: quotas.map((q) => ({ level: lv.get(String(q.levelId)) ?? "-", used: q.used, total: q.total, active: q.active })),
       voided: await (async () => { const vs = await VoidedAttempt.find({ userId: u._id, restoredAt: { $exists: false } }).sort({ at: -1 }).lean(); const names = new Map((await Test.find({ _id: { $in: vs.map((x) => x.testId) } }).select("name").lean()).map((t) => [String(t._id), t.name])); return vs.map((x) => { const a = x.attempt as { scoreEst?: number; finishedAt?: Date; status?: string }; return { id: String(x._id), test: names.get(String(x.testId)) ?? "-", score: a.scoreEst ?? null, status: a.status ?? "", finishedAt: a.finishedAt ?? null, voidedAt: x.at, reason: x.reason }; }); })(),
@@ -88,7 +89,7 @@ const actions = z.discriminatedUnion("action", [
   z.object({ action: z.literal("update_profile"), givenName: z.string().trim().min(1).max(60).optional(), surname: z.string().trim().max(60).optional(), email: z.email().max(200).optional(), phone: z.string().trim().regex(/^$|^[0-9+\-\s]{8,20}$/, "Invalid phone number").optional() }),
   z.object({ action: z.literal("reset_link") }),
   z.object({ action: z.literal("temp_password") }),
-  z.object({ action: z.literal("disable") }),
+  z.object({ action: z.literal("disable"), reason: z.string().trim().max(300).optional() }),
   z.object({ action: z.literal("enable") }),
   z.object({ action: z.literal("release_results") }),
   z.object({ action: z.literal("restore_attempt"), voidId: z.string().regex(/^[0-9a-f]{24}$/), reason: z.string().trim().min(5, "Enter a reason (at least 5 characters)").max(300) }),
@@ -103,6 +104,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   try {
     const admin = await requireRole(["admin"]);
     const u = await find(params.id);
+    if (u.deletedAt) throw new HttpError(409, "This account has been deleted");
     const b = actions.parse(await req.json());
     switch (b.action) {
       case "note": await audit(admin._id, "participant.note", params.id, { text: b.text }); break;
@@ -124,10 +126,10 @@ export async function POST(req: Request, { params }: { params: { id: string } })
       case "void_attempt": { const r = await voidAttempt(b.attemptId, String(u._id), admin._id, b.reason); return NextResponse.json({ ok: true, ...r }); }
       case "release_results": { const n = await releaseOrgHeld({ userId: u._id }); await audit(admin._id, "participant.release_results", params.id, { released: n }); break; }
       case "erase": await eraseUserData(u._id, admin._id, b.reason); break;
-      case "update_profile": await updateAccountIdentity(u._id, { givenName: b.givenName, surname: b.surname, email: b.email, phone: b.phone }, admin._id); break;
+      case "update_profile": return NextResponse.json({ ok: true, ...(await updateAccountIdentity(u._id, { givenName: b.givenName, surname: b.surname, email: b.email, phone: b.phone }, admin._id)) });
       case "reset_link": return NextResponse.json({ ok: true, ...(await sendResetLink(u._id, process.env.APP_URL ?? new URL(req.url).origin, admin._id)) });
       case "temp_password": return NextResponse.json({ ok: true, ...(await setTemporaryPassword(u._id, admin._id)) });
-      case "disable": await disableMember(u._id); await audit(admin._id, "participant.disable", params.id); break;
+      case "disable": await disableMember(u._id); await audit(admin._id, "participant.disable", params.id, b.reason ? { reason: b.reason } : undefined); break;
       case "enable": await enableMember(u._id); await audit(admin._id, "participant.enable", params.id); break;
       case "qa_on": case "qa_off": {
         if (u.role !== "participant") throw new HttpError(409, "Only participant accounts can be QA testers");

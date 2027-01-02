@@ -541,6 +541,9 @@ const csv = (rows) => { const f = new FormData(); f.append("file", new Blob([row
   r = await req(admin, `/api/admin/participants/${pid}`, { method: "POST", json: { action: "disable" } }); ok(r.status === 200, "admin nonaktifkan peserta");
   r = await req(p1, "/api/home"); ok(r.status === 401 || r.status === 403, "peserta nonaktif ditolak", String(r.status));
   await req(admin, `/api/admin/participants/${pid}`, { method: "POST", json: { action: "enable" } });
+  r = await req(admin, "/api/admin/participants/bulk", { method: "POST", json: { ids: [pid], action: "disable", reason: "Uji" } }); ok(r.status === 200 && r.data.done === 1, "nonaktifkan massal");
+  r = await req(admin, "/api/admin/participants/bulk", { method: "POST", json: { ids: [pid], action: "disable" } }); ok(r.data.done === 0 && r.data.skipped.length === 1, "aksi massal melewati yang tidak memenuhi syarat");
+  r = await req(admin, "/api/admin/participants/bulk", { method: "POST", json: { ids: [pid], action: "enable" } }); ok(r.data.done === 1, "aktifkan massal");
 
   console.log("\n== Hak data (UU PDP) ==");
   r = await req(p1, "/api/me/export"); ok(r.status === 200 && r.data.user?.email === "p1@test.local", "ekspor data pribadi");

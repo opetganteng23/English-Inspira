@@ -95,6 +95,7 @@ export const userPatchInput = z.object({
   email: z.email().max(200).optional(),
   phone: z.string().trim().regex(/^$|^[0-9+\-\s]{8,20}$/, "Invalid phone number").optional(),
   status: z.enum(["active", "disabled"]).optional(),
+  reason: z.string().trim().max(300).optional(), // alasan menonaktifkan, dicatat di audit log
   role: z.enum(["coach", "inst_admin", "admin", "academic_admin", "content_editor"]).optional(),
   institutionId: z.string().regex(/^[0-9a-f]{24}$/).nullable().optional(),
 });

@@ -12,7 +12,7 @@ export function ResponsiveTables() {
     const label = () => {
       raf = 0;
       document.querySelectorAll<HTMLTableElement>(".table-wrap table").forEach((t) => {
-        const heads = [...t.querySelectorAll("thead th")].map((h) => (h as HTMLElement).innerText.trim());
+        const heads = [...t.querySelectorAll("thead th")].map((h) => (h as HTMLElement).innerText.replace(/[▲▼↕]/g, "").trim()) /* tanpa tanda urut */;
         if (!heads.length) return;
         t.querySelectorAll("tbody tr").forEach((tr) => {
           [...tr.children].forEach((td, i) => {

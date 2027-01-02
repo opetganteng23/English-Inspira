@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 /** Ringkasan peserta per institusi untuk kartu di halaman Participants (admin). */
 export async function GET() {
   try {
-    await requireRole(ACADEMIC_ROLES);
+    const me = await requireRole(ACADEMIC_ROLES);
     await connectDB();
     const [rows, insts] = await Promise.all([
       User.aggregate([
@@ -30,7 +30,7 @@ export async function GET() {
     const cards = insts.map((i) => ({ id: String(i._id), name: i.name, code: i.code, batch: i.batch ?? null, status: i.status, ...(by.get(String(i._id)) ?? zero) }))
       .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
     const none = by.get("none");
-    return NextResponse.json({ cards: none ? [...cards, { id: "none", name: "No institution", code: "", batch: null, status: "active", ...none }] : cards });
+    return NextResponse.json({ canManage: me.role === "admin", cards: none ? [...cards, { id: "none", name: "No institution", code: "", batch: null, status: "active", ...none }] : cards });
   } catch (e) {
     return handleError(e);
   }

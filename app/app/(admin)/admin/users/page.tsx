@@ -1,82 +1,124 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useApi } from "@/lib/useApi";
 import { api, tgl } from "@/lib/client";
 import { Modal } from "@/components/Modal";
+import { Pager } from "@/components/Pager";
 import { Loading, ErrorNote } from "@/components/Charts";
-import { EditAccountDialog, ResetPasswordDialog, DeleteAccountDialog } from "@/components/AccountDialogs";
+import { CENTRAL } from "@/components/AccountDialogs";
+import { ROLE_HELP, ROLE_LABEL, STATE_LABEL, StaffBadge, StaffManageDialog, staffState, type Staff, type StaffList, type StaffState } from "@/components/StaffAccounts";
 
-type U = { id: string; name: string | null; givenName?: string; surname?: string; phone?: string; email: string; role: "admin" | "academic_admin" | "content_editor" | "inst_admin" | "coach"; status: "active" | "invited" | "disabled"; institution: string | null; institutionId: string | null; createdAt: string };
-const CENTRAL = ["admin", "academic_admin", "content_editor"];
-const ROLE = { admin: "Admin", academic_admin: "Academic admin", content_editor: "Question editor", inst_admin: "Institution admin", coach: "Coach" } as const;
 const label = "flex flex-col gap-1.5 text-sm font-semibold text-navy";
+const SIZE = 25;
+type SortKey = "name" | "role" | "login" | "added";
+const time = (d: string | null) => (d ? +new Date(d) : 0);
+const COMPARE: Record<SortKey, (a: Staff, b: Staff) => number> = {
+  name: (a, b) => (a.name ?? a.email).localeCompare(b.name ?? b.email),
+  role: (a, b) => (ROLE_LABEL[a.role] ?? "").localeCompare(ROLE_LABEL[b.role] ?? "") || (a.name ?? a.email).localeCompare(b.name ?? b.email),
+  login: (a, b) => time(b.lastLoginAt) - time(a.lastLoginAt),
+  added: (a, b) => time(b.createdAt) - time(a.createdAt),
+};
 
 export default function Pengguna() {
-  const { data, loading, error, reload } = useApi<{ users: U[] }>("/api/admin/users");
+  const { data, loading, error, reload } = useApi<StaffList>("/api/admin/users");
   const insts = useApi<{ institutions: { id: string; name: string }[] }>("/api/admin/institutions");
+  const institutions = insts.data?.institutions ?? [];
+  const urlQ = useSearchParams().get("q") ?? ""; // ?q= dari pencarian global, juga saat halaman ini sudah terbuka
+  const [f, setF] = useState({ q: urlQ, role: "", state: "", inst: "" });
+  const [sort, setSort] = useState<SortKey>("added");
+  const [page, setPage] = useState(1);
   const [add, setAdd] = useState(false);
-  const [err, setErr] = useState("");
   const [msg, setMsg] = useState("");
-  const [dlg, setDlg] = useState<{ type: "edit" | "reset" | "delete"; u: U } | null>(null);
-  const [q, setQ] = useState("");
-  useEffect(() => { const v = new URLSearchParams(window.location.search).get("q"); if (v) setQ(v); }, []); // ?q= dari pencarian global
-  const [role, setRole] = useState("");
-  async function resend(id: string) { setErr(""); setMsg(""); try { await api(`/api/admin/users/${id}`, { json: { action: "resend_invitation" } }); setMsg("Invitation resent."); } catch (e) { setErr((e as Error).message); } }
-  async function patch(id: string, body: object) { setErr(""); try { await api(`/api/admin/users/${id}`, { method: "PATCH", json: body }); reload(); } catch (e) { setErr((e as Error).message); } }
+  const [sel, setSel] = useState<string | null>(null);
+  useEffect(() => { if (urlQ) { setF({ q: urlQ, role: "", state: "", inst: "" }); setPage(1); } }, [urlQ]);
+  const set = (p: Partial<typeof f>) => { setF({ ...f, ...p }); setPage(1); };
+
+  const all = data?.users ?? [];
+  const q = f.q.trim().toLowerCase();
+  const rows = all.filter((u) => (!f.role || u.role === f.role) && (!f.state || staffState(u) === f.state) && (!f.inst || u.institutionId === f.inst) && (!q || `${u.name ?? ""} ${u.email}`.toLowerCase().includes(q))).sort(COMPARE[sort]);
+  const pages = Math.max(1, Math.ceil(rows.length / SIZE)), cur = Math.min(page, pages);
+  const filtered = !!(q || f.role || f.state || f.inst);
+  const clear = () => set({ q: "", role: "", state: "", inst: "" });
+  const count = (s: StaffState) => all.filter((u) => staffState(u) === s).length;
+  const selected = all.find((u) => u.id === sel);
+  const Th = ({ k, children }: { k: SortKey; children: string }) => <th aria-sort={sort === k ? (k === "name" || k === "role" ? "ascending" : "descending") : undefined}><button className={`inline-flex items-center gap-1 font-semibold uppercase ${sort === k ? "text-brand" : ""}`} onClick={() => { setSort(k); setPage(1); }}>{children}<span aria-hidden className="text-[10px]">{sort === k ? (k === "name" || k === "role" ? "▲" : "▼") : "↕"}</span></button></th>;
+
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-end justify-between gap-3"><div><h1 className="page-title">Coaches & Admins</h1><p className="text-sm text-ink-soft">Internal accounts. Everyone you add receives an invitation email with a link to create their password; they can also sign in with an email code. Participants are managed in the Participants menu.</p></div><button className="btn-solid" onClick={() => setAdd(true)}>+ Add user</button></div>
-      <div className="flex flex-wrap gap-3">
-        <input className="field max-w-xs" placeholder="Search name or email" aria-label="Search users" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select className="field w-auto" aria-label="Role" value={role} onChange={(e) => setRole(e.target.value)}><option value="">All roles</option>{Object.entries(ROLE).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0 flex-1 basis-72"><h1 className="page-title">Coaches & admins</h1><p className="text-sm text-ink-soft">Staff accounts. New staff get an invitation email to create their password.</p></div>
+        <button className="btn-solid" onClick={() => { setMsg(""); setAdd(true); }}>+ Add staff</button>
       </div>
-      {msg && <p role="status" className="rounded-lg bg-success-tint p-3 text-sm text-success">{msg}</p>}
-      <ErrorNote text={error || err} />
-      <div className="rounded-xl bg-canvas p-4 text-sm text-ink-soft"><b className="text-navy">Admin:</b> all admin modules. <b className="text-navy">Institution admin:</b> only participant data in their institution, filtered at the query level. <b className="text-navy">Coach:</b> sees participants in their institution and runs coaching sessions.</div>
-      {loading && !data ? <Loading /> : (
-        <div className="table-wrap"><table>
-          <thead><tr><th>User</th><th>Role</th><th>Institution</th><th>Status</th><th>Since</th><th /></tr></thead>
-          <tbody>{data?.users.filter((u) => (!role || u.role === role) && (!q || `${u.name ?? ""} ${u.email}`.toLowerCase().includes(q.toLowerCase()))).map((u) => (
-            <tr key={u.id}><td className="font-semibold text-navy">{u.name ?? "(no name yet)"}<br /><span className="text-xs font-normal text-ink-soft">{u.email}</span></td><td>{ROLE[u.role]}</td><td>{u.institution ?? "-"}</td><td><span className={u.status === "active" ? "badge-ok" : u.status === "invited" ? "badge-warn" : "badge-bad"}>{u.status === "active" ? "Active" : u.status === "invited" ? "Awaiting activation" : "Inactive"}</span></td><td>{tgl(u.createdAt)}</td>
-              <td className="text-right">
-                <span className="flex flex-wrap justify-end gap-x-3 gap-y-1 text-sm font-semibold">
-                  <button className="text-brand" onClick={() => setDlg({ type: "edit", u })}>Edit</button>
-                  <button className="text-brand" onClick={() => setDlg({ type: "reset", u })}>Reset password</button>
-                  {u.status === "invited" && <button className="text-brand" onClick={() => resend(u.id)}>Resend invite</button>}
-                  <button className="text-ink-soft" onClick={() => patch(u.id, { status: u.status === "disabled" ? "active" : "disabled" })}>{u.status === "disabled" ? "Activate" : "Deactivate"}</button>
-                  <button className="text-red-700" onClick={() => setDlg({ type: "delete", u })}>Delete</button>
-                </span></td></tr>
-          ))}</tbody>
-        </table></div>
+
+      {data && (
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by status">
+          {(["", "active", "pending", "locked", "disabled"] as const).filter((s) => !s || s === "active" || s === f.state || count(s) > 0).map((s) => (
+            <button key={s || "all"} aria-pressed={f.state === s} onClick={() => set({ state: s })} className={`min-h-[40px] rounded-full border px-3.5 text-sm font-semibold ${f.state === s ? "border-navy bg-navy text-white" : "border-line bg-white text-navy hover:bg-brand-tint"}`}>{s ? STATE_LABEL[s][0] : "All"} <span className={f.state === s ? "text-white/80" : "text-ink-soft"}>{s ? count(s) : all.length}</span></button>
+          ))}
+        </div>
       )}
-      {dlg?.type === "edit" && <EditAccountDialog kind="internal" institutions={insts.data?.institutions ?? []} account={dlg.u} onClose={() => setDlg(null)} onDone={(m) => { setDlg(null); setMsg(m); reload(); }} />}
-      {dlg?.type === "reset" && <ResetPasswordDialog kind="internal" account={dlg.u} onClose={() => setDlg(null)} />}
-      {dlg?.type === "delete" && <DeleteAccountDialog kind="internal" account={dlg.u} onClose={() => setDlg(null)} onDone={(m) => { setDlg(null); setMsg(m); reload(); }} />}
-      {add && <AddModal institutions={insts.data?.institutions ?? []} onClose={() => setAdd(false)} onSaved={() => { setAdd(false); reload(); }} />}
+      <div className="grid gap-2 sm:flex sm:flex-wrap sm:items-center">
+        <input className="field sm:max-w-xs" type="search" placeholder="Search name or email" aria-label="Search staff" value={f.q} onChange={(e) => set({ q: e.target.value })} />
+        <select className="field sm:w-auto" aria-label="Role" value={f.role} onChange={(e) => set({ role: e.target.value })}><option value="">All roles</option>{Object.entries(ROLE_LABEL).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>
+        <select className="field sm:w-auto sm:max-w-[260px]" aria-label="Institution" value={f.inst} onChange={(e) => set({ inst: e.target.value })}><option value="">All institutions</option>{institutions.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select>
+        {filtered && <button className="min-h-[40px] px-2 text-sm font-semibold text-brand" onClick={clear}>Clear filters</button>}
+      </div>
+      <details className="rounded-xl border border-line bg-white px-4 py-3 text-sm">
+        <summary className="cursor-pointer font-semibold text-navy">What can each role do?</summary>
+        <dl className="mt-2 grid gap-2">{Object.entries(ROLE_HELP).map(([k, t]) => <div key={k}><dt className="inline font-semibold text-navy">{ROLE_LABEL[k]}: </dt><dd className="inline text-ink-soft">{t}</dd></div>)}</dl>
+      </details>
+
+      {msg && <p role="status" className="rounded-lg bg-success-tint p-3 text-sm text-success">{msg}</p>}
+      <ErrorNote text={error || insts.error} />
+      {loading && !data ? <Loading /> : data && (
+        <>
+          <div className="table-wrap"><table>
+            <thead><tr><Th k="name">Name</Th><Th k="role">Role</Th><th>Institution</th><th>Status</th><Th k="login">Last sign-in</Th><Th k="added">Added</Th><th /></tr></thead>
+            <tbody>
+              {rows.slice((cur - 1) * SIZE, cur * SIZE).map((u) => (
+                <tr key={u.id}>
+                  <td className="font-semibold text-navy">{u.name ?? "(no name yet)"}{u.id === data.me && <span className="ml-2 rounded-full bg-brand-tint px-2 py-0.5 text-xs text-brand">You</span>}<br /><span className="break-all text-xs font-normal text-ink-soft">{u.email}</span></td>
+                  <td>{ROLE_LABEL[u.role] ?? u.role}</td><td>{u.institution ?? "-"}</td><td><StaffBadge u={u} /></td>
+                  <td className="whitespace-nowrap">{u.lastLoginAt ? tgl(u.lastLoginAt) : "Never"}</td><td className="whitespace-nowrap">{tgl(u.createdAt)}</td>
+                  <td className="text-right"><button className="btn-outline !min-h-[40px]" aria-label={`Manage ${u.name ?? u.email}`} onClick={() => { setMsg(""); setSel(u.id); }}>Manage</button></td>
+                </tr>
+              ))}
+              {rows.length === 0 && <tr><td colSpan={7} className="p-6 text-center text-ink-soft">No staff match these filters. {filtered && <button className="font-semibold text-brand" onClick={clear}>Clear filters</button>}</td></tr>}
+            </tbody>
+          </table></div>
+          {rows.length > SIZE && <Pager page={cur} pages={pages} total={rows.length} size={SIZE} onPage={setPage} compact />}
+        </>
+      )}
+      {selected && data && <StaffManageDialog u={selected} me={data.me} institutions={institutions} onClose={() => setSel(null)} onChanged={(m) => { if (m) { setMsg(m); setSel(null); } reload(); }} />}
+      {add && <AddModal institutions={institutions} onClose={() => setAdd(false)} onSaved={(m) => { setAdd(false); setMsg(m); reload(); }} />}
     </div>
   );
 }
 
-function AddModal({ institutions, onClose, onSaved }: { institutions: { id: string; name: string }[]; onClose: () => void; onSaved: () => void }) {
-  const [v, setV] = useState({ email: "", name: "", role: "admin", institutionId: "" });
+function AddModal({ institutions, onClose, onSaved }: { institutions: { id: string; name: string }[]; onClose: () => void; onSaved: (msg: string) => void }) {
+  const [v, setV] = useState({ email: "", name: "", role: "", institutionId: "" }); // peran harus dipilih sendiri, supaya tidak ada yang jadi Admin karena lupa mengganti
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
-  async function save() {
-    setBusy(true); setErr("");
-    try { await api("/api/admin/users", { json: { email: v.email, name: v.name || undefined, role: v.role, institutionId: !CENTRAL.includes(v.role) ? v.institutionId || null : null } }); onSaved(); }
-    catch (e) { setErr((e as Error).message); setBusy(false); }
+  const needInst = !!v.role && !CENTRAL.includes(v.role);
+  async function save(e: React.FormEvent) {
+    e.preventDefault(); setBusy(true); setErr("");
+    try {
+      const r = await api<{ resent?: boolean }>("/api/admin/users", { json: { email: v.email.trim(), name: v.name.trim() || undefined, role: v.role, institutionId: needInst ? v.institutionId : null } });
+      onSaved(r.resent ? `${v.email.trim()} was already invited. The invitation was sent again; their existing role did not change.` : `Invitation sent to ${v.email.trim()}.`);
+    } catch (x) { setErr((x as Error).message); setBusy(false); }
   }
   return (
-    <Modal title="Add internal user" onClose={onClose}>
-      <div className="flex flex-col gap-4">
-        <label className={label}>Email<input className="field font-normal" type="email" value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} /></label>
-        <label className={label}>Name (optional)<input className="field font-normal" value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} /></label>
-        <label className={label}>Role<select className="field font-normal" value={v.role} onChange={(e) => setV({ ...v, role: e.target.value })}><option value="admin">Admin</option><option value="academic_admin">Academic admin</option><option value="content_editor">Question editor</option><option value="inst_admin">Institution admin</option><option value="coach">Coach</option></select></label>
-        {!CENTRAL.includes(v.role) && <label className={label}>Institution<select className="field font-normal" value={v.institutionId} onChange={(e) => setV({ ...v, institutionId: e.target.value })}><option value="">Choose an institution</option>{institutions.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select></label>}
-        <p className="text-xs text-ink-soft">Users sign in on the Sign in page with this email (OTP code). A password can be set later with Reset password.</p>
+    <Modal title="Add staff" onClose={onClose}>
+      <form className="flex flex-col gap-4" onSubmit={save}>
+        <label className={label}>Email<input className="field font-normal" type="email" required autoFocus value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} /></label>
+        <label className={label}>Name (optional)<input className="field font-normal" maxLength={100} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} /></label>
+        <label className={label}>Role<select className="field font-normal" required value={v.role} onChange={(e) => setV({ ...v, role: e.target.value })}><option value="">Choose a role</option>{Object.entries(ROLE_LABEL).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>
+          {v.role && <span className="text-xs font-normal text-ink-soft">{ROLE_HELP[v.role]}</span>}</label>
+        {needInst && <label className={label}>Institution<select className="field font-normal" required value={v.institutionId} onChange={(e) => setV({ ...v, institutionId: e.target.value })}><option value="">Choose an institution</option>{institutions.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select></label>}
         <ErrorNote text={err} />
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button className="btn-outline" onClick={onClose}>Cancel</button><button className="btn-solid" disabled={busy || !v.email || (!CENTRAL.includes(v.role) && !v.institutionId)} onClick={save}>{busy ? "Saving…" : "Save"}</button></div>
-      </div>
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" className="btn-outline" onClick={onClose}>Cancel</button><button className="btn-solid" disabled={busy || !v.email.trim() || !v.role || (needInst && !v.institutionId)}>{busy ? "Sending…" : "Send invitation"}</button></div>
+      </form>
     </Modal>
   );
 }
