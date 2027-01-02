@@ -9,7 +9,7 @@ import { api } from "@/lib/client";
 import { passageToHtml, passageToText } from "@/lib/passage-text";
 import { sanitizeClient } from "@/components/RichViewer";
 
-export type Group = { id: string; section: string; instruction?: string; passageTitle?: string; hasPassage?: boolean; audioId: string | null; audioTitle?: string | null; questions: number };
+export type Group = { id: string; section: string; instruction?: string; passageTitle?: string; hasPassage?: boolean; audioId: string | null; audioTitle?: string | null; canEdit?: boolean; canDelete?: boolean; questions: number };
 type AudioRow = { id: string; title: string; durationSec: number; inUse: boolean };
 export const groupName = (g: Group) => g.passageTitle || g.audioTitle || g.instruction || `Group ${g.id.slice(-6)}`;
 export const AUDIO_ACCEPT = ".mp3,.wav,audio/mpeg,audio/wav";
@@ -42,8 +42,8 @@ export function GroupsDialog({ groups, onClose, onEdit, onNew, onShow, onChanged
             <li key={g.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-sm">
               <span className="min-w-0 flex-1 basis-52"><b className="block truncate text-navy">{groupName(g)}</b><span className="text-xs text-ink-soft">{CATEGORY[g.section]} · {g.audioId ? "audio" : g.hasPassage ? "passage" : "no audio or passage yet"}</span></span>
               <button className="font-semibold text-brand disabled:text-ink-soft" disabled={!g.questions} onClick={() => onShow(g)}>{g.questions} question{g.questions === 1 ? "" : "s"}</button>
-              <button className="font-semibold text-brand" onClick={() => onEdit(g.id)}>Edit</button>
-              {g.questions === 0 && <button className="font-semibold text-red-700" onClick={() => remove(g)}>Delete</button>}
+              {g.canEdit !== false ? <button className="font-semibold text-brand" onClick={() => onEdit(g.id)}>Edit</button> : <span className="text-xs text-ink-soft">used in published questions</span>}
+              {g.questions === 0 && g.canDelete !== false && <button className="font-semibold text-red-700" onClick={() => remove(g)}>Delete</button>}
             </li>
           ))}
           {rows.length === 0 && <li className="p-4 text-sm text-ink-soft">{groups.length ? "Nothing matches your search." : "No audio or passages yet."}</li>}
