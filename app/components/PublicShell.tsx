@@ -17,8 +17,11 @@ export function PublicHeader() {
 const SITUS = "https://inspiratekno.com";
 const JELAJAHI: [string, string][] = [
   ["Tentang kami", `${SITUS}/tentangkami.html`],
+  ["Inspira Teknologi", `${SITUS}/layananteknologi.html`],
+  ["Inspira Innovation", `${SITUS}/layananinnovation.html`],
   ["Produk", `${SITUS}/produkkami.html`],
   ["Agenda", `${SITUS}/agenda.html`],
+  ["Kontak", `${SITUS}/#kontak`],
 ];
 const LUAR = { target: "_blank", rel: "noopener noreferrer" } as const;
 const TAUT = "inline-flex min-h-[38px] items-center self-start text-white underline-offset-4 hover:underline";
@@ -36,11 +39,12 @@ export function PublicFooter({ email, whatsapp }: { email?: string; whatsapp?: s
         <Kolom judul="Jelajahi">{JELAJAHI.map(([l, h]) => <a key={l} href={h} {...LUAR} className={TAUT}>{l}</a>)}</Kolom>
         <Kolom judul="Kantor">
           <address className="not-italic leading-relaxed">Gedung Bursa Efek Indonesia,<br />Tower 1, Level 3, Unit 304, SCBD<br />Jl. Jenderal Sudirman Kav. 52–53<br />Jakarta Selatan 12190</address>
-          <a href="https://www.google.com/maps/search/?api=1&query=Gedung+Bursa+Efek+Indonesia+Tower+1+SCBD+Jakarta+Selatan" {...LUAR} className="mt-1 inline-flex min-h-[38px] items-center self-start text-white underline underline-offset-4">Buka di peta</a>
+          <a href="https://www.google.com/maps/search/?api=1&query=Gedung%20Bursa%20Efek%20Indonesia%2C%20Tower%201%2C%20Level%203%2C%20Unit%20304%2C%20SCBD" {...LUAR} className="mt-1 inline-flex min-h-[38px] items-center self-start text-white underline underline-offset-4">Buka di peta</a>
         </Kolom>
         <Kolom judul="Hubungi">
           <a href={`https://wa.me/${wa.replace(/\D/g, "").replace(/^0/, "62")}`} {...LUAR} className={TAUT}>WhatsApp {wa}</a>
           <a href={`mailto:${surel}`} className={`${TAUT} [overflow-wrap:anywhere]`}>{surel}</a>
+          <a href="https://www.instagram.com/inspira.teknologi/" {...LUAR} className={TAUT}>Instagram</a>
         </Kolom>
       </div>
       <div className="border-t border-white/15">
