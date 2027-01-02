@@ -9,6 +9,7 @@ import type { ProgramJson } from "@/lib/program";
 import type { Hasil } from "@/lib/hasil";
 import { Model } from "@/components/tiga/Tiga";
 import { Bar, GrafikSkor, namaiHasil } from "./Grafik";
+import { GrafikRinci } from "./GrafikRinci";
 import { useProgram } from "./PesertaShell";
 import { Actions, Balik, Baris, Gagal, Hero, Judul, Memuat, Tag } from "./ui";
 
@@ -103,6 +104,7 @@ function IsiHasil({ h, p, utuh }: { h: H; p: ProgramJson | null; utuh?: boolean 
     <>
       <KartuSkor h={h} />
       <PerBagianTopik key={h.id} h={h} counselor={counselor} />
+      <GrafikRinci key={`g${h.id}`} id={h.id} riwayat={p?.history ?? []} />
       {utuh && p && !p.access.ended && <RencanaRingkas p={p} />}
       <Actions>
         {p && !p.access.ended && <Link href="/latihan" className="ei-btn-blue">Mulai latihan{h.weakest ? ` ${namaBagian(h.weakest)}` : ""}</Link>}
