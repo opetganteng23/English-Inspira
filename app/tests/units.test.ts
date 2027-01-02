@@ -83,12 +83,13 @@ describe("keamanan materi", () => {
   });
   it("Test mode: peserta biasa tidak melihat tes Test mode, admin dan QA tester melihatnya", async () => {
     const { visibleTestFilter } = await import("@/lib/test-access");
-    expect(visibleTestFilter({ role: "participant" })).toEqual({ active: true, testMode: { $ne: true } });
-    expect(visibleTestFilter({ role: "participant", qaTester: false })).toEqual({ active: true, testMode: { $ne: true } });
-    const open = { $or: [{ active: true }, { testMode: true }] };
+    const filled = { "sections.0": { $exists: true } }; // draf tanpa soal tidak pernah bisa dimulai
+    expect(visibleTestFilter({ role: "participant" })).toEqual({ ...filled, active: true, testMode: { $ne: true } });
+    expect(visibleTestFilter({ role: "participant", qaTester: false })).toEqual({ ...filled, active: true, testMode: { $ne: true } });
+    const open = { ...filled, $or: [{ active: true }, { testMode: true }] };
     expect(visibleTestFilter({ role: "participant", qaTester: true })).toEqual(open);
     expect(visibleTestFilter({ role: "admin" })).toEqual(open);
-    expect(visibleTestFilter({ role: "coach" })).toEqual({ active: true, testMode: { $ne: true } });
+    expect(visibleTestFilter({ role: "coach" })).toEqual({ ...filled, active: true, testMode: { $ne: true } });
   });
   it("QA tester menguji tanpa aturan placement/level/periode; peserta biasa tetap terikat", async () => {
     const { canStartTest } = await import("@/lib/test-access");

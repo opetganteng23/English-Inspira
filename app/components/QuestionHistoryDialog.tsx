@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { toast } from "@/components/Feedback";
 import { Modal } from "@/components/Modal";
 import { Loading, ErrorNote } from "@/components/Charts";
 import { useApi } from "@/lib/useApi";
@@ -20,7 +21,7 @@ function show(field: string, v: unknown): string {
 }
 
 /** Riwayat versi soal: siapa mengubah apa dan kapan, perbandingan sebelum dan sesudah, serta pemulihan ke versi lama. */
-export function QuestionHistoryDialog({ questionId, onClose, onRestored }: { questionId: string; onClose: () => void; onRestored: () => void }) {
+export function QuestionHistoryDialog({ questionId, canRestore = true, onClose, onRestored }: { questionId: string; canRestore?: boolean; onClose: () => void; onRestored: () => void }) {
   const { data, loading, error } = useApi<{ versions: Ver[] }>(`/api/admin/questions/${questionId}/versions`);
   const [open, setOpen] = useState<number | null>(null);
   const [confirm, setConfirm] = useState<number | null>(null);
@@ -30,7 +31,7 @@ export function QuestionHistoryDialog({ questionId, onClose, onRestored }: { que
     setBusy(true); setErr("");
     try {
       const r = await api(`/api/admin/questions/${questionId}/versions`, { json: { version } });
-      if (r.usedInTest) alert("This question is used by a test. Saved results keep the answer key they had when the test was taken.");
+      if (r.usedInTest) toast("This question is used by a test. Saved results keep their scores.");
       onRestored();
     } catch (e) { setErr((e as Error).message); setBusy(false); }
   }
@@ -56,7 +57,7 @@ export function QuestionHistoryDialog({ questionId, onClose, onRestored }: { que
                   {v.note && <span className="text-xs italic text-ink-soft">{v.note}</span>}
                   <span className="ml-auto flex gap-3 text-sm font-semibold">
                     {prev && <button type="button" className="text-brand" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : v.version)}>{isOpen ? "Hide changes" : "See changes"}</button>}
-                    {i > 0 && (confirm === v.version
+                    {i > 0 && canRestore && (confirm === v.version
                       ? <span className="flex items-center gap-2"><button type="button" className="btn-solid !min-h-[34px] !px-3" disabled={busy} onClick={() => restore(v.version)}>{busy ? "Restoring…" : "Yes, restore"}</button><button type="button" className="text-ink-soft" onClick={() => setConfirm(null)}>Cancel</button></span>
                       : <button type="button" className="text-accent-dark" onClick={() => setConfirm(v.version)}>Restore</button>)}
                   </span>

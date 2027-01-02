@@ -24,12 +24,12 @@ export async function GET() {
       Unit.find().sort({ order: 1, createdAt: 1 }).lean(),
       CourseModule.find().sort({ order: 1, createdAt: 1 }).lean(),
       Material.find().select("title status kind").sort({ title: 1 }).lean(),
-      Test.find({ kind: { $in: ["quiz", "section"] } }).select("name kind levelId unitId courseId active").lean(),
+      Test.find({ kind: { $in: ["quiz", "section"] } }).select("name kind levelId unitId courseId active testMode archived").lean(),
     ]);
     return NextResponse.json({
       levels: levels.map((l) => ({ id: String(l._id), name: l.name, order: l.order })),
       materials: materials.map((m) => ({ id: String(m._id), title: m.title, status: m.status, kind: m.kind })),
-      quizzes: quizzes.map((q) => ({ id: String(q._id), kind: q.kind, name: q.name, unitId: q.unitId ? String(q.unitId) : null, active: q.active })),
+      quizzes: quizzes.map((q) => ({ id: String(q._id), kind: q.kind, name: q.name, unitId: q.unitId ? String(q.unitId) : null, active: q.active, testMode: !!q.testMode, archived: !!q.archived })),
       courses: courses.map((c) => ({
         id: String(c._id), levelId: String(c.levelId), title: c.title, description: c.description ?? "", order: c.order, active: c.active,
         archived: !!c.archived, previewMode: !!c.previewMode, part: c.part ?? null, sectionTestId: c.sectionTestId ? String(c.sectionTestId) : null, requireSectionTest: !!c.requireSectionTest, secureMode: !!c.secureMode, coverAssetId: c.coverAssetId ? String(c.coverAssetId) : null, prerequisiteCourseIds: (c.prerequisiteCourseIds ?? []).map(String),

@@ -33,14 +33,15 @@ export function AiQuestionDialog({ types, onClose, onSaved }: { types: QType[]; 
     if (!drafts) return;
     setBusy(true); setErr("");
     let n = 0;
+    const order = [...picked].sort((a, b) => a - b);
     try {
-      for (const i of [...picked].sort((a, b) => a - b)) {
+      for (const i of order) {
         const d = drafts[i];
         await api("/api/admin/questions", { json: { section: "structure", type: v.type, stem: d.stem, options: d.options, answerKey: d.answerKey, explanation: d.explanation, difficulty: v.difficulty, tags: [{ skill: v.skill, topic: v.topic }], status: "draft", source: "AI draft, needs review" } });
         n++;
       }
       onSaved();
-    } catch (e) { setErr(`${(e as Error).message}${n ? ` (${n} saved before the error)` : ""}`); setBusy(false); if (n) onSaved(); }
+    } catch (e) { setErr(`${(e as Error).message}${n ? ` (${n} saved before the error, the rest are still selected below)` : ""}`); setPicked(new Set(order.slice(n))); setBusy(false); }
   }
 
   return (

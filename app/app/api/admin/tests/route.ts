@@ -6,6 +6,7 @@ import { requireRole, handleError, ACADEMIC_ROLES } from "@/lib/rbac";
 import { testSchema } from "@/lib/admin-schemas";
 import { validateTestQuestions } from "@/lib/test-validate";
 import { Test, Attempt } from "@/models/Test";
+import { Course, Unit } from "@/models/Course";
 import { AuditLog } from "@/models/AuditLog";
 
 export async function GET() {
@@ -15,9 +16,13 @@ export async function GET() {
     const tests = await Test.find().sort({ createdAt: -1 }).lean();
     const counts = await Attempt.aggregate([{ $group: { _id: "$testId", n: { $sum: 1 } } }]);
     const n = new Map(counts.map((c) => [String(c._id), c.n]));
+    const units = new Map((await Unit.find({ quizTestId: { $ne: null } }).select("title quizTestId").lean()).map((u) => [String(u.quizTestId), u.title]));
+    const courses = new Map((await Course.find({ sectionTestId: { $ne: null } }).select("title sectionTestId").lean()).map((c) => [String(c.sectionTestId), c.title]));
     return NextResponse.json({
       tests: tests.map((t) => ({
         id: String(t._id), name: t.name, kind: t.kind, active: t.active, archived: !!t.archived, updatedAt: t.updatedAt, testMode: !!t.testMode,
+        usedIn: units.get(String(t._id)) ?? courses.get(String(t._id)) ?? null,
+        perSection: Object.fromEntries(t.sections.map((s) => [s.name, s.questionIds.length])),
         questions: t.sections.reduce((a, s) => a + s.questionIds.length, 0),
         durationSec: t.sections.reduce((a, s) => a + s.durationSec, 0),
         attempts: n.get(String(t._id)) ?? 0,

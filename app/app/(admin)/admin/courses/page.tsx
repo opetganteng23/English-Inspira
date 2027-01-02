@@ -5,6 +5,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useApi } from "@/lib/useApi";
 import { api } from "@/lib/client";
+import { ContentFlow } from "@/components/ContentFlow";
 import { Modal } from "@/components/Modal";
 import { uploadImage } from "@/lib/compress-image";
 import { Loading, ErrorNote } from "@/components/Charts";
@@ -12,10 +13,12 @@ import { Loading, ErrorNote } from "@/components/Charts";
 type Unit = { id: string; title: string; description: string; order: number; active: boolean; materialIds: string[]; quizTestId: string | null; moduleId: string | null; unlockAfterDays: number };
 type Mod = { id: string; title: string; description: string; order: number; active: boolean };
 type Course = { id: string; levelId: string; title: string; description: string; order: number; active: boolean; archived: boolean; previewMode?: boolean; part?: string | null; sectionTestId?: string | null; requireSectionTest?: boolean; secureMode?: boolean; coverAssetId: string | null; prerequisiteCourseIds: string[]; modules: Mod[]; units: Unit[] };
-type Data = { levels: { id: string; name: string }[]; materials: { id: string; title: string; status: string; kind: string }[]; quizzes: { id: string; kind?: string; name: string; unitId: string | null }[]; courses: Course[] };
+type Data = { levels: { id: string; name: string }[]; materials: { id: string; title: string; status: string; kind: string }[]; quizzes: { id: string; kind?: string; name: string; unitId: string | null; active?: boolean; testMode?: boolean; archived?: boolean }[]; courses: Course[] };
 const label = "flex flex-col gap-1.5 text-sm font-semibold text-navy";
 
 const PART_LABEL: Record<string, string> = { listening_a: "Listening Part A", listening_b: "Listening Part B", listening_c: "Listening Part C", structure: "Structure", written_expression: "Written Expression", reading: "Reading" };
+/** Kuis yang terpasang tetapi belum bisa dibuka peserta ditandai supaya tidak terlewat. */
+const quizState = (q?: Data["quizzes"][number]) => (!q ? "" : q.archived ? "Archived: learners cannot open it" : !q.active ? "Not open yet: learners cannot take it" : q.testMode ? "Test mode: learners cannot take it" : "");
 /** Yang masih kosong di sebuah course (daftar periksa sebelum dirilis). */
 const todo = (c: Course) => {
   const out: string[] = [];
@@ -31,6 +34,8 @@ export default function Kursus() {
   const [course, setCourse] = useState<Partial<Course> | null>(null);
   const [unit, setUnit] = useState<(Partial<Unit> & { courseId: string }) | null>(null);
   const [mod, setMod] = useState<(Partial<Mod> & { courseId: string }) | null>(null);
+  const [openIds, setOpenIds] = useState<Set<string>>(new Set()); // isi course dilipat supaya halaman tidak memanjang
+  const fold = (id: string) => setOpenIds((x) => { const n = new Set(x); if (!n.delete(id)) n.add(id); return n; });
   const [showArchived, setShowArchived] = useState(false);
   const [err, setErr] = useState("");
   const run = async (fn: () => Promise<unknown>) => { setErr(""); try { await fn(); reload(); } catch (e) { setErr((e as Error).message); } };
@@ -50,6 +55,7 @@ export default function Kursus() {
         <Link href="/learn" className="btn-outline">Preview as learner</Link>
         <button className="btn-solid" onClick={() => setCourse({ active: true, previewMode: true, order: 0, levelId: data?.levels[0]?.id })}>+ New course</button></div>
       </div>
+      <ContentFlow step={3} learning />
       <ErrorNote text={error || err} />
       {data?.levels.map((l) => {
         const cs = data.courses.filter((c) => c.levelId === l.id && (showArchived || !c.archived));
@@ -65,8 +71,9 @@ export default function Kursus() {
                     {c.coverAssetId ? <img src={`/api/assets/${c.coverAssetId}`} alt="" className="h-12 w-20 shrink-0 rounded-lg object-cover" /> : <span className="h-12 w-20 shrink-0 rounded-lg bg-canvas" aria-hidden />}
                     <div className="min-w-0"><b className="text-navy">{c.title}</b> {c.part && <span className="badge-muted ml-1">{PART_LABEL[c.part] ?? c.part}</span>}{c.previewMode && <span className="badge-warn ml-1" title="Only admins and QA testers can see this course">preview only</span>}{todo(c).length > 0 && <span className="badge-warn ml-1" title={todo(c).join("; ")}>needs: {todo(c).join(", ")}</span>}{!c.active && <span className="badge-muted ml-1">inactive</span>}{c.archived && <span className="badge-warn ml-1">archived</span>}{c.secureMode && <span className="badge-muted ml-1">secure</span>}{c.prerequisiteCourseIds.length > 0 && <span className="badge-muted ml-1">needs {c.prerequisiteCourseIds.length} prerequisite{c.prerequisiteCourseIds.length > 1 ? "s" : ""}</span>}{c.description && <p className="text-sm text-ink-soft">{c.description}</p>}</div>
                   </div>
-                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm font-semibold"><button className="text-brand" onClick={() => setMod({ courseId: c.id, active: true, order: c.modules.length })}>+ Module</button><button className="text-brand" onClick={() => setUnit({ courseId: c.id, active: true, order: c.units.length, materialIds: [], unlockAfterDays: 0 })}>+ Unit</button><button className="text-brand" onClick={() => setCourse(c)}>Edit</button><button className="text-brand" onClick={() => run(() => api(`/api/admin/courses/${c.id}`, { method: "PATCH", json: { levelId: c.levelId, title: c.title, description: c.description || undefined, order: c.order, active: c.active, archived: !c.archived, secureMode: !!c.secureMode, coverAssetId: c.coverAssetId, prerequisiteCourseIds: c.prerequisiteCourseIds } }))}>{c.archived ? "Restore" : "Archive"}</button><button className="text-red-700" onClick={() => void askConfirm("Delete this course?").then((ok) => { if (ok) run(() => api(`/api/admin/courses/${c.id}`, { method: "DELETE" })); })}>Delete</button></div>
+                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm font-semibold"><button className="text-navy" aria-expanded={openIds.has(c.id)} onClick={() => fold(c.id)}>{openIds.has(c.id) ? "Hide units" : `Show ${c.units.length} unit${c.units.length === 1 ? "" : "s"}`}</button><button className="text-brand" onClick={() => setMod({ courseId: c.id, active: true, order: c.modules.length })}>+ Module</button><button className="text-brand" onClick={() => setUnit({ courseId: c.id, active: true, order: c.units.length, materialIds: [], unlockAfterDays: 0 })}>+ Unit</button><button className="text-brand" onClick={() => setCourse(c)}>Edit</button><button className="text-brand" onClick={() => run(() => api(`/api/admin/courses/${c.id}`, { method: "PATCH", json: { levelId: c.levelId, title: c.title, description: c.description, order: c.order, active: c.active, archived: !c.archived, previewMode: !!c.previewMode, part: c.part ?? null, sectionTestId: c.sectionTestId ?? null, requireSectionTest: !!c.requireSectionTest, secureMode: !!c.secureMode, coverAssetId: c.coverAssetId, prerequisiteCourseIds: c.prerequisiteCourseIds } }))}>{c.archived ? "Restore" : "Archive"}</button><button className="text-red-700" onClick={() => void askConfirm("Delete this course?").then((ok) => { if (ok) run(() => api(`/api/admin/courses/${c.id}`, { method: "DELETE" })); })}>Delete</button></div>
                 </div>
+                {openIds.has(c.id) && <>
                 {c.modules.length > 0 && (
                   <ul className="mt-3 flex flex-wrap gap-2" aria-label="Modules">
                     {c.modules.map((m) => (
@@ -76,15 +83,25 @@ export default function Kursus() {
                     ))}
                   </ul>
                 )}
-                <ul className="mt-3 divide-y divide-line">
-                  {c.units.map((u) => (
-                    <li key={u.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
-                      <span><b className="text-navy">{u.order}. {u.title}</b>{!u.active && <span className="badge-muted ml-2">inactive</span>}<br /><span className="text-xs text-ink-soft">{c.modules.find((m) => m.id === u.moduleId)?.title ?? "No module"} · {u.materialIds.length} required materials{u.quizTestId ? " · has quiz" : ""}{u.unlockAfterDays > 0 ? ` · opens ${u.unlockAfterDays} days after start` : ""}</span></span>
-                      <span className="flex gap-3 font-semibold"><button className="text-brand" onClick={() => setUnit({ ...u, courseId: c.id })}>Edit</button><button className="text-red-700" onClick={() => void askConfirm("Delete this unit?").then((ok) => { if (ok) run(() => api(`/api/admin/units/${u.id}`, { method: "DELETE" })); })}>Delete</button></span>
-                    </li>
-                  ))}
-                  {c.units.length === 0 && <li className="py-2 text-sm text-ink-soft">No units yet.</li>}
-                </ul>
+                {c.units.length === 0 ? <p className="mt-3 text-sm text-ink-soft">No units yet. Click “+ Unit” to add the first one.</p> : (
+                  <div className="table-wrap mt-3">
+                    <table>
+                      <thead><tr><th>Unit</th><th>Module</th><th>Materials</th><th>Quiz</th><th>Opens</th><th /></tr></thead>
+                      <tbody>
+                        {c.units.map((u) => { const quiz = data.quizzes.find((q) => q.id === u.quizTestId); return (
+                          <tr key={u.id}>
+                            <td><b className="text-navy">{u.order}. {u.title}</b>{!u.active && <span className="badge-muted ml-2">inactive</span>}</td>
+                            <td>{c.modules.find((m) => m.id === u.moduleId)?.title ?? <span className="text-ink-soft">None</span>}</td>
+                            <td>{u.materialIds.length || <span className="badge-warn">none yet</span>}</td>
+                            <td>{quiz ? <><Link href={`/admin/tests/${quiz.id}`} className="font-semibold text-brand">{quiz.name}</Link>{quizState(quiz) && <span className="block text-xs text-accent-dark">{quizState(quiz)}</span>}</> : <span className="badge-warn">no quiz</span>}</td>
+                            <td>{u.unlockAfterDays > 0 ? `After ${u.unlockAfterDays} days` : "Right away"}</td>
+                            <td><span className="flex gap-4 font-semibold sm:justify-end"><button className="text-brand" onClick={() => setUnit({ ...u, courseId: c.id })}>Edit</button><button className="text-red-700" onClick={() => void askConfirm(`"${u.title}" is removed from this course. Its materials and quiz are kept.`, { title: "Delete this unit?", confirmLabel: "Delete", danger: true }).then((ok) => { if (ok) run(() => api(`/api/admin/units/${u.id}`, { method: "DELETE" })); })}>Delete</button></span></td>
+                          </tr>); })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+                </>}
               </div>
             ))}
           </section>
@@ -93,9 +110,9 @@ export default function Kursus() {
 
       <RemedialMapSection />
 
-      {mod && <ModuleEditor init={mod} onClose={() => setMod(null)} onSaved={() => { setMod(null); reload(); }} />}
+      {mod && <ModuleEditor init={mod} onClose={() => setMod(null)} onSaved={() => { setOpenIds((x) => new Set(x).add(mod.courseId)); setMod(null); reload(); }} />}
       {course && data && <CourseEditor init={course} levels={data.levels} sectionTests={sectionTests} others={data.courses.filter((x) => x.id !== course.id)} onClose={() => setCourse(null)} onSaved={() => { setCourse(null); reload(); }} />}
-      {unit && data && <UnitEditor init={unit} data={data} onClose={() => setUnit(null)} onSaved={() => { setUnit(null); reload(); }} />}
+      {unit && data && <UnitEditor init={unit} data={data} onClose={() => setUnit(null)} onSaved={() => { setOpenIds((x) => new Set(x).add(unit.courseId)); setUnit(null); reload(); }} />}
     </div>
   );
 }
@@ -140,7 +157,7 @@ function CourseEditor({ init, levels, others, sectionTests, onClose, onSaved }: 
     setBusy(false);
   }
   async function save() {
-    try { await api(init.id ? `/api/admin/courses/${init.id}` : "/api/admin/courses", { method: init.id ? "PATCH" : "POST", json: { ...v, part: v.part || null, sectionTestId: v.sectionTestId || null, order: Number(v.order), description: v.description || undefined } }); onSaved(); }
+    try { await api(init.id ? `/api/admin/courses/${init.id}` : "/api/admin/courses", { method: init.id ? "PATCH" : "POST", json: { ...v, part: v.part || null, sectionTestId: v.sectionTestId || null, order: Number(v.order), description: v.description } }); onSaved(); }
     catch (e) { setErr((e as Error).message); }
   }
   return (
@@ -164,7 +181,7 @@ function CourseEditor({ init, levels, others, sectionTests, onClose, onSaved }: 
           </ul>
           <p className="mt-1 text-xs text-ink-soft">Participants can open this course after finishing every unit of the courses ticked here.</p>
         </fieldset>
-        <label className={label}>Section test (end of course)<select className="field font-normal" value={v.sectionTestId} onChange={(e) => setV({ ...v, sectionTestId: e.target.value })}><option value="">None</option>{sectionTests.map((q) => <option key={q.id} value={q.id}>{q.name}</option>)}</select></label>
+        <label className={label}>Section test (end of course)<select className="field font-normal" value={v.sectionTestId} onChange={(e) => setV({ ...v, sectionTestId: e.target.value })}><option value="">None</option>{sectionTests.map((q) => <option key={q.id} value={q.id}>{q.name}{quizState(q) && ` (${quizState(q)})`}</option>)}</select></label>
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 h-5 w-5" checked={v.requireSectionTest} disabled={!v.sectionTestId} onChange={(e) => setV({ ...v, requireSectionTest: e.target.checked })} /><span><b>Require passing the section test</b><br /><span className="text-xs text-ink-soft">When on, courses that list this one as a prerequisite open only after its section test is passed. Off by default: the score is shown as progress only.</span></span></label>
         <label className="flex min-h-[44px] items-center gap-2 text-sm"><input type="checkbox" className="h-5 w-5" checked={v.active} onChange={(e) => setV({ ...v, active: e.target.checked })} />Active</label>
         <label className="flex items-start gap-2 rounded-lg bg-brand-tint p-2 text-sm"><input type="checkbox" className="mt-0.5 h-5 w-5" checked={v.previewMode} onChange={(e) => setV({ ...v, previewMode: e.target.checked })} /><span><b>Preview only</b><br /><span className="text-xs text-ink-soft">While this is on, participants (including AirNav) cannot see this course or the materials used only in it, even if Active is on. Admins and QA testers can open it from Learn, at every level, without prerequisites or unlock days. Turn it off to release the course.</span></span></label>
@@ -180,7 +197,7 @@ function ModuleEditor({ init, onClose, onSaved }: { init: Partial<Mod> & { cours
   const [v, setV] = useState({ title: init.title ?? "", description: init.description ?? "", order: init.order ?? 0, active: init.active ?? true });
   const [err, setErr] = useState("");
   async function save() {
-    try { await api(init.id ? `/api/admin/modules/${init.id}` : "/api/admin/modules", { method: init.id ? "PATCH" : "POST", json: { courseId: init.courseId, ...v, order: Number(v.order), description: v.description || undefined } }); onSaved(); }
+    try { await api(init.id ? `/api/admin/modules/${init.id}` : "/api/admin/modules", { method: init.id ? "PATCH" : "POST", json: { courseId: init.courseId, ...v, order: Number(v.order), description: v.description } }); onSaved(); }
     catch (e) { setErr((e as Error).message); }
   }
   return (
@@ -203,7 +220,7 @@ function UnitEditor({ init, data, onClose, onSaved }: { init: Partial<Unit> & { 
   const [err, setErr] = useState("");
   const toggle = (id: string) => setV((x) => ({ ...x, materialIds: x.materialIds.includes(id) ? x.materialIds.filter((m) => m !== id) : [...x.materialIds, id] }));
   async function save() {
-    try { await api(init.id ? `/api/admin/units/${init.id}` : "/api/admin/units", { method: init.id ? "PATCH" : "POST", json: { courseId: init.courseId, ...v, order: Number(v.order), description: v.description || undefined, quizTestId: v.quizTestId || null, moduleId: v.moduleId || null, unlockAfterDays: Number(v.unlockAfterDays) || 0 } }); onSaved(); }
+    try { await api(init.id ? `/api/admin/units/${init.id}` : "/api/admin/units", { method: init.id ? "PATCH" : "POST", json: { courseId: init.courseId, ...v, order: Number(v.order), description: v.description, quizTestId: v.quizTestId || null, moduleId: v.moduleId || null, unlockAfterDays: Number(v.unlockAfterDays) || 0 } }); onSaved(); }
     catch (e) { setErr((e as Error).message); }
   }
   const freeQuizzes = data.quizzes.filter((q) => (q.kind ?? "quiz") === "quiz" && (!q.unitId || q.unitId === init.id));
@@ -216,7 +233,7 @@ function UnitEditor({ init, data, onClose, onSaved }: { init: Partial<Unit> & { 
           <label className={label}>Order<input className="field font-normal" type="number" min={0} value={v.order} onChange={(e) => setV({ ...v, order: Number(e.target.value) })} /></label>
           <label className={label}>Module<select className="field font-normal" value={v.moduleId} onChange={(e) => setV({ ...v, moduleId: e.target.value })}><option value="">No module</option>{mods.map((m) => <option key={m.id} value={m.id}>{m.title}</option>)}</select></label>
           <label className={label}>Opens after (days)<input className="field font-normal" type="number" min={0} max={365} value={v.unlockAfterDays} onChange={(e) => setV({ ...v, unlockAfterDays: Number(e.target.value) })} /><span className="text-xs font-normal text-ink-soft">0 = open from the start. Counted from the day the participant starts the course.</span></label>
-          <label className={label}>Unit quiz<select className="field font-normal" value={v.quizTestId} onChange={(e) => setV({ ...v, quizTestId: e.target.value })}><option value="">No quiz</option>{freeQuizzes.map((q) => <option key={q.id} value={q.id}>{q.name}</option>)}</select></label>
+          <label className={label}>Unit quiz<select className="field font-normal" value={v.quizTestId} onChange={(e) => setV({ ...v, quizTestId: e.target.value })}><option value="">No quiz</option>{freeQuizzes.map((q) => <option key={q.id} value={q.id}>{q.name}{quizState(q) && ` (${quizState(q)})`}</option>)}</select></label>
         </div>
         <fieldset><legend className="mb-1 text-sm font-semibold text-navy">Required materials ({v.materialIds.length})</legend>
           <ul className="max-h-56 overflow-y-auto rounded-lg border border-line">

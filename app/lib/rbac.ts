@@ -5,6 +5,8 @@ import type { Role, UserDoc } from "@/models/User";
 
 /** Peran staf pusat. admin: semua; academic_admin: konten dan tes (tanpa pengguna, parameter, pengaturan, audit); content_editor: hanya menulis soal dan audio sampai status review. */
 export const CONTENT_ROLES: Role[] = ["admin", "academic_admin", "content_editor"];
+/** Siapa yang boleh membuat dan mengubah grup audio/bacaan. */
+export const GROUP_ROLES: Role[] = ["admin"];
 export const ACADEMIC_ROLES: Role[] = ["admin", "academic_admin"];
 export const STAFF_ROLES: Role[] = ["admin", "academic_admin", "content_editor"];
 

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { zodMessage } from "@/lib/zod-message";
 import { z } from "zod";
 import { connectDB } from "@/lib/db";
-import { requireRole, handleError } from "@/lib/rbac";
+import { requireRole, GROUP_ROLES, handleError } from "@/lib/rbac";
 import { sanitizePassage } from "@/lib/sanitize";
 import { Audio } from "@/models/Audio";
 import { QuestionGroup, Question } from "@/models/Question";
@@ -11,14 +11,19 @@ import { groupSchema } from "@/lib/admin-schemas";
 
 export async function GET(req: Request) {
   try {
-    await requireRole(["admin"]);
+    await requireRole(GROUP_ROLES);
     await connectDB();
     const section = new URL(req.url).searchParams.get("section");
-    const groups = await QuestionGroup.find(section ? ({ section } as Record<string, unknown>) : {}).sort({ createdAt: -1 }).limit(200).lean();
+    const groups = await QuestionGroup.find(section ? ({ section } as Record<string, unknown>) : {}).select("-passageHtml").sort({ createdAt: -1 }).limit(2000).lean();
+    const [withText, audios] = await Promise.all([
+      QuestionGroup.find({ passageHtml: { $nin: [null, ""] } }).distinct("_id"),
+      Audio.find({ _id: { $in: groups.map((g) => g.audioId).filter((x): x is NonNullable<typeof x> => !!x) } }).select("title").lean(),
+    ]);
+    const texts = new Set(withText.map(String)), titles = new Map(audios.map((a) => [String(a._id), a.title]));
     const counts = await Question.aggregate([{ $match: { groupId: { $in: groups.map((g) => g._id) } } }, { $group: { _id: "$groupId", n: { $sum: 1 } } }]);
     const n = new Map(counts.map((c) => [String(c._id), c.n]));
     return NextResponse.json({
-      groups: groups.map((g) => ({ id: String(g._id), section: g.section, instruction: g.instruction, passageTitle: g.passageTitle, audioId: g.audioId ? String(g.audioId) : null, questions: n.get(String(g._id)) ?? 0 })),
+      groups: groups.map((g) => ({ id: String(g._id), section: g.section, instruction: g.instruction, passageTitle: g.passageTitle, hasPassage: texts.has(String(g._id)), audioTitle: g.audioId ? titles.get(String(g.audioId)) ?? null : null, audioId: g.audioId ? String(g.audioId) : null, questions: n.get(String(g._id)) ?? 0 })),
     });
   } catch (e) {
     return handleError(e);
@@ -27,7 +32,7 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    await requireRole(["admin"]);
+    await requireRole(GROUP_ROLES);
     const b = groupSchema.parse(await req.json());
     await connectDB();
     if (b.audioId && !(await Audio.exists({ _id: b.audioId }))) return NextResponse.json({ error: "Audio not found" }, { status: 400 });

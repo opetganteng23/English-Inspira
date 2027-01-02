@@ -177,6 +177,13 @@ const csv = (rows) => { const f = new FormData(); f.append("file", new Blob([row
   r = await req(admin, "/api/admin/questions", { method: "POST", json: q0 }); ok(r.status === 400, "soal published tanpa tag skill+topic ditolak");
   r = await req(admin, "/api/admin/questions", { method: "POST", json: { ...q0, tags: [{ skill: "structure", topic: "subject-verb" }] } }); ok(r.status === 201, "soal published dengan tag diterima", J(r.data)); const qPub = r.data.id;
   r = await req(admin, "/api/admin/questions", { method: "POST", json: { ...q0, status: "draft" } }); ok(r.status === 201, "draft tanpa tag boleh");
+  const qDraft = r.data.id;
+  r = await req(admin, "/api/admin/questions/bulk", { method: "POST", json: { ids: [qDraft], action: "publish" } }); ok(r.status === 200 && r.data.done === 0 && r.data.skipped.length === 1, "terbit massal melewati soal tanpa tag", J(r.data));
+  r = await req(ia, "/api/admin/questions/bulk", { method: "POST", json: { ids: [qDraft], action: "archive" } }); ok(r.status === 403, "aksi massal soal hanya untuk akademik");
+  r = await req(admin, "/api/admin/tests", { method: "POST", json: { name: "Draf kosong", kind: "practice", active: true, sections: [] } }); ok(r.status === 400, "tes kosong tidak bisa dibuka");
+  r = await req(admin, "/api/admin/tests", { method: "POST", json: { name: "Draf kosong", kind: "practice", active: false, testMode: true, sections: [] } }); ok(r.status === 201, "draf tes boleh kosong");
+  ok((await req(admin, `/api/tests/${r.data.id}/start`, { method: "POST", json: {} })).status >= 400, "draf kosong tidak bisa dimulai");
+  await req(admin, `/api/admin/tests/${r.data.id}`, { method: "DELETE" });
   const qcsv = ["section,type,stem,A,B,C,D,answer,explanation,difficulty,tags,status", "structure,sv,Impor 1 ___,a,b,c,d,B,pembahasan,sedang,structure:sv; structure:tense,published", "reading,inf,Impor 2,x,y,,,A,,mudah,,draft", "xyz,t,Impor 3,a,b,,,A,,,,draft", "structure,t,Impor 4,a,b,,,C,,,,draft"].join("\n");
   const qf = () => { const f = new FormData(); f.append("file", new Blob([qcsv], { type: "text/csv" }), "soal.csv"); return f; };
   r = await req(admin, "/api/admin/questions/import?dry=1", { method: "POST", form: qf() }); ok(r.status === 200 && r.data.dry && r.data.created === 2 && r.data.failed.length === 2, "impor soal (cek dulu): 2 valid, 2 gagal dengan alasan", J(r.data));

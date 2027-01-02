@@ -10,6 +10,7 @@ import { Test } from "@/models/Test";
 import { User } from "@/models/User";
 import { QuestionVersion, FIELDS, recordQuestionVersion, ensureBaseline } from "@/lib/question-versions";
 import { registerQuestionType } from "@/lib/question-types";
+import { assertEditorMay } from "@/lib/question-admin";
 
 export const dynamic = "force-dynamic";
 
@@ -45,6 +46,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     if (!v) throw new HttpError(404, "Version not found");
     const q = await Question.findById(params.id);
     if (!q) throw new HttpError(404, "Question not found");
+    assertEditorMay(admin.role, q.status, String((v.snapshot as Record<string, unknown>).status ?? q.status)); // memulihkan versi tidak boleh melewati aturan penerbitan
     await ensureBaseline(q._id, q.toObject());
     const snap = { ...(v.snapshot as Record<string, unknown>) };
     if (snap.groupId && !(await QuestionGroup.exists({ _id: snap.groupId as string }))) snap.groupId = null; // grup sudah dihapus

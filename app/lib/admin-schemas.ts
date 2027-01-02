@@ -49,13 +49,12 @@ export const testSchema = z.object({
       z.object({
         name: z.enum(SECTIONS),
         durationSec: z.number().int().min(60, { message: "Minimum section duration is 1 minute" }).max(10_800, { message: "Maximum section duration is 180 minutes" }),
-        questionIds: z.array(oid).min(1).max(200),
+        questionIds: z.array(oid).min(1, { message: "Every section needs at least one question" }).max(200, { message: "Maximum 200 questions per section" }),
       })
     )
-    .min(1)
     .max(3)
     .refine((s) => new Set(s.map((x) => x.name)).size === s.length, { message: "Sections must not be duplicated" }),
-});
+}).refine((t) => !t.active || t.sections.length > 0, { message: "Add at least one question before opening this test", path: ["sections"] }); // draf boleh kosong
 
 export const sessionInput = z.object({
   title: z.string().trim().min(1).max(120),

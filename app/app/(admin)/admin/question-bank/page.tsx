@@ -1,466 +1,218 @@
 "use client";
 
+import { useCallback, useEffect, useState } from "react";
 import { askConfirm } from "@/components/Feedback";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { QuestionHistoryDialog } from "@/components/QuestionHistoryDialog";
-import { QuestionPreviewDialog } from "@/components/QuestionPreviewDialog";
-import { QuestionTypesDialog, type QType } from "@/components/QuestionTypesDialog";
 import { AiQuestionDialog } from "@/components/AiQuestionDialog";
-import { uploadImage } from "@/lib/compress-image";
+import { ContentFlow } from "@/components/ContentFlow";
+import { Loading, ErrorNote } from "@/components/Charts";
+import { Modal } from "@/components/Modal";
+import { Pager } from "@/components/Pager";
+import { QuestionEditor, emptyQuestion, loadQuestion, type Form } from "@/components/QuestionEditor";
+import { GroupDialog, GroupsDialog, groupName, type Group } from "@/components/QuestionGroups";
+import { QuestionImportDialog } from "@/components/QuestionImportDialog";
+import { QuestionPreviewDialog } from "@/components/QuestionPreviewDialog";
+import { QuestionTypesDialog, CATEGORY, type QType } from "@/components/QuestionTypesDialog";
+import { api } from "@/lib/client";
+import { useApi } from "@/lib/useApi";
 
-type Row = { _id: string; section: string; type: string; stem: string; status: string; difficulty: string; issues?: string[] };
-type Group = { id: string; section: string; instruction?: string; passageTitle?: string; audioId: string | null; questions: number };
-const SKILLS = ["listening", "structure", "reading"];
-type AudioRow = { id: string; title: string; durationSec: number; inUse: boolean };
-type Form = {
-  id?: string; section: string; type: string; groupId: string; stem: string; options: string[]; answerKey: number;
-  explanation: string; hint: string; tags: { skill: string; topic: string }[]; difficulty: string; status: string; assetIds: string[]; source: string;
-};
-
-const SECTION: Record<string, string> = { listening: "Listening", structure: "Structure & WE", reading: "Reading" };
-const empty = (section = "structure"): Form => ({ section, type: "", groupId: "", stem: "", options: ["", "", "", ""], answerKey: 0, explanation: "", hint: "", tags: [], difficulty: "medium", status: "draft", assetIds: [], source: "" });
-const json = (body: unknown) => ({ headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-
-async function api(url: string, init?: RequestInit) {
-  const r = await fetch(url, init);
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.error ?? "Something went wrong");
-  return d;
-}
+type Row = { _id: string; section: string; type: string; stem: string; status: string; difficulty: string; groupId?: string; groupTitle?: string; issues?: string[] };
+type Data = { items: Row[]; total: number; pages: number; role: string; canGroup: boolean };
+type Bulk = "publish" | "draft" | "archive" | "set_group";
+const EMPTY = { section: "", type: "", status: "", q: "", groupId: "" };
+const BADGE: Record<string, string> = { published: "badge-ok", archived: "badge-muted", draft: "badge-warn", review: "badge-warn" };
+const many = (n: number) => `${n} question${n === 1 ? "" : "s"}`;
 
 export default function BankSoal() {
-  const [rows, setRows] = useState<Row[]>([]);
   const [page, setPage] = useState(1);
-  const [pages, setPages] = useState(1);
-  const [total, setTotal] = useState(0);
-  const [f, setF] = useState({ section: "", type: "", status: "", q: "" });
+  const [size, setSize] = useState(25);
+  const [f, setF] = useState(EMPTY);
+  const [qInput, setQInput] = useState("");
   const [types, setTypes] = useState<QType[]>([]);
   const [secCounts, setSecCounts] = useState<Record<string, number>>({});
-  const [typesDlg, setTypesDlg] = useState(false);
+  const [groups, setGroups] = useState<Group[]>([]);
   const [reviewCount, setReviewCount] = useState(0);
   const [err, setErr] = useState("");
+  const [note, setNote] = useState<{ text: string; skipped: { stem: string; reason: string }[] } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
   const [form, setForm] = useState<Form | null>(null);
-  const [groupDlg, setGroupDlg] = useState(false);
-  const [importDlg, setImportDlg] = useState(false);
-  const [aiDlg, setAiDlg] = useState(false);
+  const [view, setView] = useState<Form | null>(null);
+  const [dlg, setDlg] = useState<null | "types" | "ai" | "import" | "groups" | "link">(null);
+  const [group, setGroup] = useState<{ id?: string; section?: string; pick?: (id: string) => void } | null>(null);
 
-  const load = useCallback(async () => {
-    const sp = new URLSearchParams({ page: String(page) });
-    Object.entries(f).forEach(([k, v]) => v && sp.set(k, v));
-    try { const d = await api(`/api/admin/questions?${sp}`); setRows(d.items); setPages(d.pages); setTotal(d.total); setErr(""); }
-    catch (e) { setErr((e as Error).message); }
-  }, [page, f]);
-  const loadTypes = useCallback(async () => {
-    try { const d = await api("/api/admin/question-types"); setTypes(d.types); setSecCounts(d.sectionCounts); } catch { /* daftar jenis opsional bagi tampilan */ }
-  }, []);
-  useEffect(() => { load(); }, [load]);
-  useEffect(() => { loadTypes(); }, [loadTypes]);
-  useEffect(() => { api("/api/admin/questions?status=review&page=1").then((d) => setReviewCount(d.total ?? 0)).catch(() => {}); }, [rows]);
+  const sp = new URLSearchParams({ page: String(page), size: String(size) });
+  Object.entries(f).forEach(([k, v]) => v && sp.set(k, v));
+  const { data, loading, error, reload } = useApi<Data>(`/api/admin/questions?${sp}`);
+  const rows = data?.items ?? [];
+  const canPublish = !!data && data.role !== "content_editor", canGroup = !!data?.canGroup;
+  const may = (r: { status: string }) => canPublish || ["draft", "review"].includes(r.status);
 
-  async function edit(id: string) {
-    try {
-      const q = await api(`/api/admin/questions/${id}`);
-      setForm({ id, section: q.section, type: q.type, groupId: q.groupId ?? "", stem: q.stem, options: q.options, answerKey: q.answerKey, explanation: q.explanation ?? "", hint: q.hint ?? "", tags: (q.tags ?? []).map((t: { skill: string; topic: string }) => ({ skill: t.skill, topic: t.topic })), difficulty: q.difficulty, status: q.status, source: q.source ?? "", assetIds: q.assetIds ?? [] });
-    } catch (e) { setErr((e as Error).message); }
+  const set = (patch: Partial<typeof EMPTY>) => { setF((x) => ({ ...x, ...patch })); setPage(1); };
+  useEffect(() => { const t = setTimeout(() => { if (qInput !== f.q) set({ q: qInput }); }, 350); return () => clearTimeout(t); }, [qInput, f.q]);
+  useEffect(() => { setPicked(new Set()); if (data && page > data.pages) setPage(data.pages); }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const loadTypes = useCallback(() => api("/api/admin/question-types").then((d) => { setTypes(d.types); setSecCounts(d.sectionCounts); }).catch(() => {}), []);
+  const loadGroups = useCallback(() => api("/api/admin/groups").then((d) => setGroups(d.groups)).catch(() => {}), []);
+  useEffect(() => {
+    if (!data) return;
+    loadTypes(); // jumlah per kategori ikut berubah setelah simpan, impor, atau hapus
+    if (data.canGroup) loadGroups();
+    api("/api/admin/questions?status=review&size=1").then((d) => setReviewCount(d.total ?? 0)).catch(() => {});
+  }, [data, loadTypes, loadGroups]);
+
+  const act = async (fn: () => Promise<unknown>) => { setBusy(true); setErr(""); setNote(null); try { await fn(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } };
+  const open = (r: { _id: string; status: string }) => act(async () => { const q = await loadQuestion(r._id); if (may(r)) setForm(q); else setView(q); });
+  const bulk = (action: Bulk, ids: string[], groupId?: string) => act(async () => {
+    const d = await api<{ done: number; skipped: { stem: string; reason: string }[] }>("/api/admin/questions/bulk", { json: { ids, action, groupId }, silent: true });
+    const verb = { publish: "published", draft: "moved back to draft", archive: "archived", set_group: "linked" }[action];
+    setNote({ text: `${many(d.done)} ${verb}${d.skipped.length ? `, ${d.skipped.length} skipped` : ""}.`, skipped: d.skipped });
+    setDlg(null); reload();
+  });
+  async function ask(action: Bulk, ids: string[]) {
+    const n = many(ids.length);
+    const [title, text, label] = action === "publish" ? [`Publish ${n}?`, "Published questions can be added to tests and appear in practice. Check the answer keys first.", "Publish"]
+      : action === "draft" ? [`Move ${n} back to draft?`, "They can no longer be added to tests. Tests that already use them keep them.", "Move to draft"]
+      : [`Archive ${n}?`, "They are hidden from test building and practice. Tests that already use them keep them. You can publish them again later.", "Archive"];
+    if (await askConfirm(text, { title, confirmLabel: label, danger: false })) bulk(action, ids);
   }
-  async function setStatus(id: string, status: "published" | "draft") {
-    try {
-      const q = await api(`/api/admin/questions/${id}`);
-      await api(`/api/admin/questions/${id}`, { method: "PATCH", ...json({ section: q.section, type: q.type, groupId: q.groupId ?? null, stem: q.stem, options: q.options, answerKey: q.answerKey, explanation: q.explanation || undefined, tags: q.tags ?? [], difficulty: q.difficulty, status, assetIds: q.assetIds ?? [], source: q.source || undefined }) });
-      load();
-    } catch (e) { setErr((e as Error).message); }
+  const duplicate = (id: string) => act(async () => { const d = await api(`/api/admin/questions/${id}/duplicate`, { method: "POST" }); reload(); setForm(await loadQuestion(d.id)); });
+  async function remove(r: Row) {
+    if (await askConfirm(`"${r.stem.slice(0, 120)}" and its history are removed from the bank. This cannot be undone. Archive it instead if you may need it later.`, { title: "Delete this question?", confirmLabel: "Delete", danger: true })) act(async () => { await api(`/api/admin/questions/${r._id}`, { method: "DELETE" }); reload(); });
   }
-  async function duplicate(id: string) {
-    try { const d = await api(`/api/admin/questions/${id}/duplicate`, { method: "POST" }); await load(); await edit(d.id); } catch (e) { setErr((e as Error).message); }
-  }
-  async function remove(id: string) {
-    if (!(await askConfirm("Delete this question?"))) return;
-    try { await api(`/api/admin/questions/${id}`, { method: "DELETE" }); load(); } catch (e) { setErr((e as Error).message); }
-  }
+
+  const gmap = new Map(groups.map((g) => [g.id, g]));
+  const filtered = Object.values(f).some(Boolean);
+  const sel = [...picked], allOn = rows.length > 0 && rows.every((r) => picked.has(r._id));
+  const toggle = (id: string) => setPicked((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
 
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-display text-3xl font-extrabold text-navy">Question Bank</h1>
-          <p className="text-sm text-ink-soft">{total} questions · used for Placement, Simulation, Practice, and Unit quizzes. Published questions must have a skill + topic tag.</p>
+          <h1 className="page-title">Question Bank</h1>
+          <p className="text-sm text-ink-soft">{canPublish || !data ? "Questions for tests, unit quizzes, and practice. Only published questions can be used." : "Write questions and send them for review. An academic admin publishes them."}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <a href={`/api/admin/questions/export?${new URLSearchParams(Object.entries(f).filter(([k, v]) => v && k !== "q") as [string, string][])}`} className="rounded-xl border border-line-strong px-4 py-2.5 text-sm font-semibold text-navy">Export CSV</a>
-          <button onClick={() => setTypesDlg(true)} className="rounded-xl border border-line-strong px-4 py-2.5 text-sm font-semibold text-navy">Manage types</button>
-          <button onClick={() => setAiDlg(true)} className="rounded-xl border border-line-strong px-4 py-2.5 text-sm font-semibold text-navy">Draft with AI</button>
-          <button onClick={() => setImportDlg(true)} className="rounded-xl border border-line-strong px-4 py-2.5 text-sm font-semibold text-navy">Import Excel/CSV/Word</button>
-          <button onClick={() => setGroupDlg(true)} className="rounded-xl border border-line-strong px-4 py-2.5 text-sm font-semibold text-navy">+ Audio/passage group</button>
-          <button onClick={() => setForm(empty(f.section || "structure"))} className="rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white">+ New question</button>
+          <button onClick={() => setDlg("import")} className="btn-outline">Import file</button>
+          <button onClick={() => setForm(emptyQuestion(f.section || "structure"))} className="btn-solid">+ New question</button>
         </div>
       </div>
+      {canPublish && <ContentFlow step={1} />}
+      <div className="-mt-1 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold text-brand">
+        {canGroup && <button onClick={() => setDlg("groups")}>Audio and passages</button>}
+        <button onClick={() => setDlg("types")}>Question types</button>
+        <button onClick={() => setDlg("ai")}>Draft with AI</button>
+        <a href={`/api/admin/questions/export?${new URLSearchParams(Object.entries(f).filter(([k, v]) => v && k !== "q" && k !== "groupId"))}`}>Export CSV</a>
+      </div>
 
-      <div className="flex flex-wrap gap-1 rounded-xl bg-white p-1 text-sm" role="tablist" aria-label="Category">
-        {[["", "All"], ...Object.entries(SECTION)].map(([k, n]) => (
-          <button key={k || "all"} role="tab" aria-selected={f.section === k} onClick={() => { setPage(1); setF({ ...f, section: k, type: "" }); }}
-            className={`flex items-center gap-2 rounded-lg px-4 py-2 font-semibold transition ${f.section === k ? "bg-navy text-white" : "text-ink-soft hover:bg-canvas"}`}>
+      <div className="flex gap-1 overflow-x-auto rounded-xl bg-white p-1 text-sm" role="tablist" aria-label="Category">
+        {[["", "All"], ...Object.entries(CATEGORY)].map(([k, n]) => (
+          <button key={k || "all"} role="tab" aria-selected={f.section === k} onClick={() => set({ section: k, type: "", groupId: "" })}
+            className={`flex shrink-0 items-center gap-2 rounded-lg px-4 py-2 font-semibold transition ${f.section === k ? "bg-navy text-white" : "text-ink-soft hover:bg-canvas"}`}>
             {n}<span className={`rounded-full px-2 py-0.5 text-xs ${f.section === k ? "bg-white/20" : "bg-canvas"}`}>{k ? secCounts[k] ?? 0 : Object.values(secCounts).reduce((x, y) => x + y, 0)}</span>
           </button>
         ))}
       </div>
 
       {reviewCount > 0 && f.status !== "review" && (
-        <button onClick={() => { setPage(1); setF({ ...f, status: "review" }); }} className="flex items-center justify-between gap-3 rounded-xl border border-accent bg-accent-tint px-4 py-3 text-left text-sm font-semibold text-accent-dark hover:brightness-95">
-          <span>Review queue: {reviewCount} question{reviewCount === 1 ? "" : "s"} waiting for approval</span><span>Open queue</span>
+        <button onClick={() => { setQInput(""); setF({ ...EMPTY, status: "review" }); setPage(1); }} className="flex items-center justify-between gap-3 rounded-xl border border-accent bg-accent-tint px-4 py-3 text-left text-sm font-semibold text-accent-dark hover:brightness-95">
+          <span>{many(reviewCount)} waiting for review</span><span className="shrink-0">Open</span>
         </button>
       )}
-      <div className="flex flex-wrap gap-3">
-        <input className="field max-w-xs" placeholder="Search question text" value={f.q} onChange={(e) => { setPage(1); setF({ ...f, q: e.target.value }); }} />
-        <select className="field w-auto" aria-label="Question type" value={f.type} onChange={(e) => { setPage(1); setF({ ...f, type: e.target.value }); }}>
+      <div className="grid gap-3 sm:flex sm:flex-wrap">
+        <input className="field sm:max-w-xs" placeholder="Search question text" aria-label="Search question text" value={qInput} onChange={(e) => setQInput(e.target.value)} />
+        <select className="field sm:w-auto sm:max-w-xs" aria-label="Question type" value={f.type} onChange={(e) => set({ type: e.target.value })}>
           <option value="">All types</option>
-          {types.filter((t) => !f.section || t.section === f.section).map((t) => <option key={t.id} value={t.name}>{f.section ? t.name : `${SECTION[t.section]}: ${t.name}`} ({t.count})</option>)}
+          {types.filter((t) => !f.section || t.section === f.section).map((t) => <option key={t.id} value={t.name}>{f.section ? t.name : `${CATEGORY[t.section]}: ${t.name}`} ({t.count})</option>)}
         </select>
-        <select className="field w-auto" value={f.status} onChange={(e) => { setPage(1); setF({ ...f, status: e.target.value }); }}>
+        <select className="field sm:w-auto" aria-label="Status" value={f.status} onChange={(e) => set({ status: e.target.value })}>
           <option value="">All statuses</option><option value="draft">Draft</option><option value="review">Review</option><option value="published">Published</option><option value="archived">Archived</option>
         </select>
+        {filtered && <button className="text-left text-sm font-semibold text-brand" onClick={() => { setQInput(""); setF(EMPTY); setPage(1); }}>Clear filters</button>}
       </div>
+      {f.groupId && <p className="rounded-lg bg-brand-tint px-4 py-3 text-sm text-navy">Showing questions that share <b>{gmap.has(f.groupId) ? groupName(gmap.get(f.groupId)!) : "one audio or passage"}</b>.</p>}
 
-      {err && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{err}</p>}
-
-      <div className="overflow-x-auto rounded-2xl border border-line bg-white">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-canvas text-xs uppercase text-ink-soft"><tr><th className="p-3">Category</th><th>Type</th><th>Question</th><th>Status</th><th /></tr></thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r._id} className="border-t border-line">
-                <td className="p-3 font-semibold text-navy">{SECTION[r.section]}</td><td>{r.type}</td>
-                <td className="max-w-md"><p className="truncate">{r.stem}</p>{!!r.issues?.length && <p className="mt-0.5 flex flex-wrap gap-1">{r.issues.map((x) => <span key={x} className="rounded-full bg-accent-tint px-2 py-0.5 text-[11px] font-semibold text-accent-dark">{x}</span>)}</p>}</td>
-                <td><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${r.status === "published" ? "bg-success-tint text-success" : r.status === "archived" ? "bg-canvas text-ink-soft" : "bg-accent-tint text-accent-dark"}`}>{r.status}</span></td>
-                <td className="whitespace-nowrap p-3 text-right"><button className="mr-3 font-semibold text-brand" onClick={() => edit(r._id)}>Edit</button>{r.status === "review" && <><button className="mr-3 font-semibold text-success" onClick={() => setStatus(r._id, "published")}>Approve</button><button className="mr-3 font-semibold text-accent-dark" onClick={() => setStatus(r._id, "draft")}>Send back</button></>}<button className="mr-3 font-semibold text-brand" onClick={() => duplicate(r._id)}>Duplicate</button><button className="font-semibold text-red-700" onClick={() => remove(r._id)}>Delete</button></td>
-              </tr>
-            ))}
-            {rows.length === 0 && <tr><td colSpan={5} className="p-6 text-center text-ink-soft">No questions yet. Click “New question”.</td></tr>}
-          </tbody>
-        </table>
-      </div>
-      <div className="flex items-center justify-between text-sm text-ink-soft">
-        <span>Page {page} of {pages}</span>
-        <div className="flex gap-2">
-          <button disabled={page <= 1} onClick={() => setPage(page - 1)} className="rounded-lg border border-line-strong px-3 py-1.5 disabled:opacity-40">Previous</button>
-          <button disabled={page >= pages} onClick={() => setPage(page + 1)} className="rounded-lg border border-line-strong px-3 py-1.5 disabled:opacity-40">Next</button>
-        </div>
-      </div>
-
-      {form && <Editor types={types} onTypesChanged={loadTypes} form={form} onClose={() => setForm(null)} onSaved={() => { setForm(null); load(); }} onNewGroup={() => setGroupDlg(true)} />}
-      {typesDlg && <QuestionTypesDialog types={types} onClose={() => setTypesDlg(false)} onChanged={() => { loadTypes(); load(); }} />}
-      {groupDlg && <GroupDialog onClose={() => setGroupDlg(false)} />}
-      {aiDlg && <AiQuestionDialog types={types} onClose={() => setAiDlg(false)} onSaved={() => { setAiDlg(false); load(); }} />}
-      {importDlg && <ImportDialog onClose={() => { setImportDlg(false); load(); }} />}
-    </div>
-  );
-}
-
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
-  return (
-    <div className="fixed inset-0 z-20 flex items-start justify-center overflow-y-auto bg-black/50 p-4">
-      <div role="dialog" aria-modal className="my-6 w-full max-w-2xl rounded-2xl bg-white p-6">
-        <div className="mb-4 flex items-center justify-between"><h2 className="font-display text-xl font-extrabold text-navy">{title}</h2><button onClick={onClose} aria-label="Close" className="text-2xl leading-none text-ink-soft">×</button></div>
-        {children}
-      </div>
-    </div>
-  );
-}
-const Label = ({ t, children }: { t: string; children: React.ReactNode }) => <label className="flex flex-col gap-1.5 text-sm font-semibold text-navy">{t}{children}</label>;
-
-function Editor({ form, types, onTypesChanged, onClose, onSaved, onNewGroup }: { form: Form; types: QType[]; onTypesChanged: () => void; onClose: () => void; onSaved: () => void; onNewGroup: () => void }) {
-  const [v, setV] = useState(form);
-  const [groups, setGroups] = useState<Group[]>([]);
-  const [err, setErr] = useState("");
-  const [busy, setBusy] = useState(false);
-  const set = <K extends keyof Form>(k: K, val: Form[K]) => setV((x) => ({ ...x, [k]: val }));
-  const [sub, setSub] = useState<null | "preview" | "history">(null);
-
-  useEffect(() => { api(`/api/admin/groups?section=${v.section}`).then((d) => setGroups(d.groups)).catch(() => {}); }, [v.section]);
-
-  async function save() {
-    setBusy(true); setErr("");
-    try {
-      const body = {
-        section: v.section, type: v.type, groupId: v.groupId || null, stem: v.stem, options: v.options, answerKey: v.answerKey,
-        explanation: v.explanation || undefined, hint: v.hint.trim(), tags: v.tags.filter((t) => t.skill.trim() && t.topic.trim()), difficulty: v.difficulty, status: v.status, assetIds: v.assetIds, source: v.source || undefined,
-      };
-      const d = await api(v.id ? `/api/admin/questions/${v.id}` : "/api/admin/questions", { method: v.id ? "PATCH" : "POST", ...json(body) });
-      if (d.usedInTest) alert("This question is used by a test. Changing the key or options affects future test scores; saved results are not recalculated.");
-      onSaved();
-    } catch (e) { setErr((e as Error).message); setBusy(false); }
-  }
-  async function attach(file?: File) {
-    if (!file) return;
-    try { const a = await uploadImage(file); set("assetIds", [...v.assetIds, a.id]); } catch (e) { setErr((e as Error).message); }
-  }
-
-  return (
-    <Modal title={v.id ? "Edit question" : "New question"} onClose={onClose}>
-      <div className="flex flex-col gap-4">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Label t="Category"><select className="field" value={v.section} onChange={(e) => { set("section", e.target.value); set("groupId", ""); }}>{Object.entries(SECTION).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></Label>
-          <TypePicker section={v.section} value={v.type} types={types} onChange={(t) => set("type", t)} onCreated={onTypesChanged} />
-        </div>
-        <Label t="Group (audio / passage)">
-          <div className="flex gap-2">
-            <select className="field font-normal" value={v.groupId} onChange={(e) => set("groupId", e.target.value)}>
-              <option value="">No group</option>
-              {groups.map((g) => <option key={g.id} value={g.id}>{g.passageTitle || g.instruction || g.id.slice(-6)}{g.audioId ? " 🔊" : ""} ({g.questions} questions)</option>)}
-            </select>
-            <button type="button" onClick={onNewGroup} className="shrink-0 rounded-lg border border-line-strong px-3 text-sm">+ New</button>
-          </div>
-        </Label>
-        <Label t="Question text"><textarea className="field h-24 py-2 font-normal" value={v.stem} onChange={(e) => set("stem", e.target.value)} /></Label>
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1 text-sm font-semibold text-navy">Answer options (select the correct one)</legend>
-          {v.options.map((o, i) => (
-            <div key={i} className="flex items-center gap-2">
-              <input type="radio" name="key" aria-label={`Correct answer ${"ABCDEF"[i]}`} checked={v.answerKey === i} onChange={() => set("answerKey", i)} />
-              <span className="w-5 text-sm font-semibold">{"ABCDEF"[i]}</span>
-              <input className="field" value={o} onChange={(e) => set("options", v.options.map((x, j) => (j === i ? e.target.value : x)))} />
-              {v.options.length > 2 && <button type="button" aria-label="Remove option" className="text-red-700" onClick={() => { set("options", v.options.filter((_, j) => j !== i)); set("answerKey", v.answerKey >= i && v.answerKey > 0 ? v.answerKey - 1 : v.answerKey); }}>×</button>}
-            </div>
-          ))}
-          {v.options.length < 6 && <button type="button" className="self-start text-sm font-semibold text-brand" onClick={() => set("options", [...v.options, ""])}>+ Add option</button>}
-        </fieldset>
-        <Label t="Source / usage rights (optional)"><input className="field font-normal" maxLength={200} placeholder="e.g. written in-house, adapted from ..." value={v.source} onChange={(e) => set("source", e.target.value)} /></Label>
-        <Label t="Explanation"><textarea className="field h-20 py-2 font-normal" value={v.explanation} onChange={(e) => set("explanation", e.target.value)} /></Label>
-        <Label t="Practice hint (optional, Indonesian, shown only in Latihan before answering)"><input className="field font-normal" maxLength={300} placeholder="e.g. Cari subjek dan kata kerja utamanya dulu." value={v.hint} onChange={(e) => set("hint", e.target.value)} /></Label>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Label t="Difficulty"><select className="field" value={v.difficulty} onChange={(e) => set("difficulty", e.target.value)}><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option></select></Label>
-          <Label t="Status"><select className="field" value={v.status} onChange={(e) => set("status", e.target.value)}><option value="draft">Draft</option><option value="review">Review</option><option value="published">Published</option><option value="archived">Archived</option></select></Label>
-        </div>
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1 text-sm font-semibold text-navy">Tag skill + topic {v.status === "published" && <span className="font-normal text-red-700">(at least one required for published)</span>}</legend>
-          <datalist id="skills">{SKILLS.map((k) => <option key={k} value={k} />)}</datalist>
-          {v.tags.map((t, i) => (
-            <div key={i} className="grid grid-cols-[1fr_1.4fr_auto] items-center gap-2">
-              <input aria-label="Skill" list="skills" className="field font-normal" placeholder="skill" value={t.skill} onChange={(e) => set("tags", v.tags.map((x, j) => (j === i ? { ...x, skill: e.target.value } : x)))} />
-              <input aria-label="Topic" className="field font-normal" placeholder="topic, e.g. subject-verb agreement" value={t.topic} onChange={(e) => set("tags", v.tags.map((x, j) => (j === i ? { ...x, topic: e.target.value } : x)))} />
-              <button type="button" aria-label="Remove tag" className="px-2 text-red-700" onClick={() => set("tags", v.tags.filter((_, j) => j !== i))}>×</button>
-            </div>
-          ))}
-          {v.tags.length < 10 && <button type="button" className="self-start text-sm font-semibold text-brand" onClick={() => set("tags", [...v.tags, { skill: v.section, topic: "" }])}>+ Add tag</button>}
-        </fieldset>
-        {v.section === "listening" && <AudioPicker groups={groups} groupId={v.groupId} onGroup={(id, g) => { set("groupId", id); if (g) setGroups((x) => [...x, g]); }} />}
-        <div>
-          <p className="mb-1 text-sm font-semibold text-navy">Images (auto-compressed to 300 KB or less)</p>
-          <div className="flex flex-wrap items-center gap-3">
-            {v.assetIds.map((id) => (
-              <span key={id} className="relative">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`/api/assets/${id}`} alt="Question attachment" className="h-16 rounded-lg border border-line" />
-                <button type="button" aria-label="Remove image" onClick={() => set("assetIds", v.assetIds.filter((x) => x !== id))} className="absolute -right-2 -top-2 h-5 w-5 rounded-full bg-red-600 text-xs text-white">×</button>
-              </span>
-            ))}
-            <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={(e) => attach(e.target.files?.[0])} className="text-sm" />
-          </div>
-        </div>
-        {err && <p role="alert" className="text-sm text-red-700">{err}</p>}
-        <div className="flex flex-wrap items-center justify-end gap-3">
-          <button type="button" onClick={() => setSub("preview")} className="mr-auto rounded-lg border border-line-strong px-4 py-2 text-sm font-semibold text-navy">Preview</button>
-          {v.id && <button type="button" onClick={() => setSub("history")} className="rounded-lg border border-line-strong px-4 py-2 text-sm font-semibold text-navy">History</button>}
-          <button onClick={onClose} className="rounded-lg border border-line-strong px-4 py-2 text-sm font-semibold">Cancel</button>
-          <button disabled={busy} onClick={save} className="rounded-lg bg-brand px-5 py-2 text-sm font-semibold text-white disabled:opacity-60">{busy ? "Saving…" : "Save"}</button>
-        </div>
-      </div>
-      {sub === "preview" && <QuestionPreviewDialog q={{ section: v.section, type: v.type, groupId: v.groupId, stem: v.stem, options: v.options, answerKey: v.answerKey, explanation: v.explanation, assetIds: v.assetIds }} onClose={() => setSub(null)} />}
-      {sub === "history" && v.id && <QuestionHistoryDialog questionId={v.id} onClose={() => setSub(null)} onRestored={() => { setSub(null); onSaved(); }} />}
-    </Modal>
-  );
-}
-
-function ImportDialog({ onClose }: { onClose: () => void }) {
-  const file = useRef<HTMLInputElement>(null);
-  const [res, setRes] = useState<{ dry: boolean; created: number; failed: { row: number; reason: string }[] } | null>(null);
-  const [err, setErr] = useState("");
-  const [busy, setBusy] = useState(false);
-  async function run(dry: boolean) {
-    const f = file.current?.files?.[0];
-    if (!f) return setErr("Choose a CSV, Excel, or Word file first");
-    setBusy(true); setErr(""); setRes(null);
-    try {
-      const fd = new FormData(); fd.append("file", f);
-      const r = await fetch(`/api/admin/questions/import${dry ? "?dry=1" : ""}`, { method: "POST", body: fd });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(d.error ?? "Import failed");
-      setRes(d);
-    } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
-  }
-  return (
-    <Modal title="Import questions from Excel, CSV, or Word" onClose={onClose}>
-      <div className="flex flex-col gap-4 text-sm">
-        <p className="text-ink-soft">Columns: section, type, stem, A-F (options), answer (A-F), explanation, difficulty (easy/medium/hard), tags (<code>skill:topic; skill:topic</code>), status, audio, instruction. Maximum 500 rows. Questions with status <b>published</b> must be tagged. For listening, put the <b>exact title</b> of an audio already uploaded in Audio Library in the audio column; rows with the same audio title are grouped together automatically (the optional instruction column sets the group&apos;s instruction). Passages are still linked manually after import. <a className="font-semibold text-brand" href="/api/admin/questions/import">Download template</a>. <b>Word (.docx):</b> number each question (<code>1. ...</code>), list options as <code>A. B. C. D.</code>, then <code>Answer: B</code> and optional <code>Explanation:</code>. Lines such as <code>Section:</code>, <code>Type:</code>, <code>Difficulty:</code>, <code>Tags:</code>, <code>Status:</code> apply to the questions below them. <a className="font-semibold text-brand" href="/api/admin/questions/import?format=word">Download Word format example</a></p>
-        <input ref={file} type="file" aria-label="Question file" accept=".csv,.xlsx,.docx" className="field" />
-        {err && <p role="alert" className="text-red-700">{err}</p>}
-        <div className="flex flex-wrap gap-2"><button className="rounded-lg border border-line-strong px-4 py-2 font-semibold" disabled={busy} onClick={() => run(true)}>Check first (without saving)</button><button className="rounded-lg bg-brand px-4 py-2 font-semibold text-white disabled:opacity-60" disabled={busy} onClick={() => run(false)}>Import</button></div>
-        {res && (
-          <div role="status" className="rounded-xl bg-canvas p-3">
-            <p><b>{res.created}</b> rows {res.dry ? "valid (not saved yet)" : "imported"} · <b className={res.failed.length ? "text-red-700" : ""}>{res.failed.length}</b> failed</p>
-            {res.failed.length > 0 && <ul className="mt-2 list-disc pl-5 text-red-700">{res.failed.slice(0, 30).map((f) => <li key={f.row}>Row {f.row}: {f.reason}</li>)}</ul>}
-          </div>
-        )}
-      </div>
-    </Modal>
-  );
-}
-
-/** T-AUD: audio langsung di soal Listening. Memilih/mengunggah audio otomatis memakai grup yang sudah ada untuk audio itu, atau membuatnya. */
-function AudioPicker({ groups, groupId, onGroup }: { groups: Group[]; groupId: string; onGroup: (id: string, created?: Group) => void }) {
-  const [audios, setAudios] = useState<AudioRow[]>([]);
-  const [title, setTitle] = useState("");
-  const [transcript, setTranscript] = useState("");
-  const [msg, setMsg] = useState("");
-  const [err, setErr] = useState("");
-  const current = groups.find((g) => g.id === groupId);
-  const audioId = current?.audioId ?? "";
-
-  const loadAudio = useCallback(() => api("/api/admin/audio").then((d) => setAudios(d.audio)).catch(() => {}), []);
-  useEffect(() => { loadAudio(); }, [loadAudio]);
-
-  async function pickAudio(id: string) {
-    setErr("");
-    if (!id) return onGroup("");
-    const existing = groups.find((g) => g.audioId === id);
-    if (existing) return onGroup(existing.id);
-    try {
-      const g = await api("/api/admin/groups", { method: "POST", ...json({ section: "listening", audioId: id }) });
-      onGroup(g.id, { id: g.id, section: "listening", audioId: id, questions: 0 });
-    } catch (e) { setErr((e as Error).message); }
-  }
-  async function upload(file?: File) {
-    if (!file) return;
-    setErr(""); setMsg("Uploading…");
-    if (file.size > 15 * 1024 * 1024) { setMsg(""); return setErr("Maximum 15 MB"); }
-    const fd = new FormData(); fd.append("file", file); if (title) fd.append("title", title); if (transcript) fd.append("transcript", transcript);
-    try { const d = await api("/api/audio", { method: "POST", body: fd }); setMsg(d.deduped ? "The same file already exists and was reused." : `Uploaded (${d.durationSec} sec).`); await loadAudio(); await pickAudio(d.audioId); }
-    catch (e) { setMsg(""); setErr((e as Error).message); }
-  }
-
-  return (
-    <div className="flex flex-col gap-3 rounded-xl border border-line p-4">
-      <p className="text-sm font-semibold text-navy">Listening audio for this question</p>
-      <select aria-label="Saved audio" className="field font-normal" value={audioId} onChange={(e) => pickAudio(e.target.value)}>
-        <option value="">Choose saved audio</option>{audios.map((a) => <option key={a.id} value={a.id}>{a.title} ({a.durationSec} sec){a.inUse ? " · in use" : ""}</option>)}
-      </select>
-      <details className="text-sm">
-        <summary className="cursor-pointer font-semibold text-brand">Upload new audio</summary>
-        <div className="mt-2 flex flex-col gap-2">
-          <input aria-label="Audio title" className="field font-normal" placeholder="Audio title (optional)" value={title} onChange={(e) => setTitle(e.target.value)} />
-          <textarea aria-label="Transcript" className="field h-16 py-2 font-normal" placeholder="Transcript (admin only; shown to participants after the test)" value={transcript} onChange={(e) => setTranscript(e.target.value)} />
-          <input type="file" aria-label="File MP3" accept=".mp3,audio/mpeg" className="text-sm" onChange={(e) => upload(e.target.files?.[0])} />
-          <p className="text-xs text-ink-soft">MP3, max 15 MB / 10 minutes.</p>
-        </div>
-      </details>
-      {msg && <p className="text-sm text-success">{msg}</p>}
-      {err && <p role="alert" className="text-sm text-red-700">{err}</p>}
-      {audioId && <audio controls controlsList="nodownload" src={`/api/audio/${audioId}`} className="w-full" />}
-      {current && <p className="text-xs text-ink-soft">This question is part of that audio group{current.questions ? `, together with ${current.questions} other questions` : ""}. Several questions can share one audio.</p>}
-    </div>
-  );
-}
-
-function GroupDialog({ onClose }: { onClose: () => void }) {
-  const [section, setSection] = useState("listening");
-  const [instruction, setInstruction] = useState("");
-  const [audioId, setAudioId] = useState("");
-  const [title, setTitle] = useState("");
-  const [transcript, setTranscript] = useState("");
-  const [passageTitle, setPassageTitle] = useState("");
-  const [passageHtml, setPassageHtml] = useState("");
-  const [audios, setAudios] = useState<AudioRow[]>([]);
-  const [msg, setMsg] = useState("");
-  const [err, setErr] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  const loadAudio = useCallback(() => api("/api/admin/audio").then((d) => setAudios(d.audio)).catch(() => {}), []);
-  useEffect(() => { loadAudio(); }, [loadAudio]);
-
-  async function upload(file?: File) {
-    if (!file) return;
-    setErr(""); setMsg("Uploading…");
-    if (file.size > 15 * 1024 * 1024) { setMsg(""); return setErr("Maximum 15 MB"); }
-    const fd = new FormData(); fd.append("file", file); if (title) fd.append("title", title); if (transcript) fd.append("transcript", transcript);
-    try { const d = await api("/api/audio", { method: "POST", body: fd }); setAudioId(d.audioId); setMsg(d.deduped ? "The same file already exists and was reused." : `Uploaded (${d.durationSec} sec).`); loadAudio(); }
-    catch (e) { setMsg(""); setErr((e as Error).message); }
-  }
-  async function save() {
-    setBusy(true); setErr("");
-    try {
-      await api("/api/admin/groups", { method: "POST", ...json({ section, instruction: instruction || undefined, audioId: audioId || null, passageTitle: passageTitle || undefined, passageHtml: passageHtml || undefined }) });
-      onClose();
-    } catch (e) { setErr((e as Error).message); setBusy(false); }
-  }
-
-  return (
-    <Modal title="Audio / passage group" onClose={onClose}>
-      <div className="flex flex-col gap-4">
-        <p className="text-sm text-ink-soft">One audio or passage can be used by several questions. Create a group here, then select it when creating questions.</p>
-        <Label t="Category"><select className="field" value={section} onChange={(e) => setSection(e.target.value)}>{Object.entries(SECTION).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></Label>
-        <Label t="Instruction"><input className="field font-normal" placeholder="Listen to the conversation." value={instruction} onChange={(e) => setInstruction(e.target.value)} /></Label>
-        {section === "listening" ? (
-          <div className="flex flex-col gap-3 rounded-xl border border-line p-4">
-            <Label t="Saved audio">
-              <select className="field font-normal" value={audioId} onChange={(e) => setAudioId(e.target.value)}>
-                <option value="">Choose or upload new</option>{audios.map((a) => <option key={a.id} value={a.id}>{a.title} ({a.durationSec} sec){a.inUse ? " · in use" : ""}</option>)}
-              </select>
-            </Label>
-            <Label t="Audio title (optional)"><input className="field font-normal" value={title} onChange={(e) => setTitle(e.target.value)} /></Label>
-            <Label t="Transcript (admin only; shown to participants after the test)"><textarea className="field h-20 py-2 font-normal" value={transcript} onChange={(e) => setTranscript(e.target.value)} /></Label>
-            <label className="text-sm font-semibold text-navy">Upload MP3 (max 15 MB, 10 minutes)
-              <input type="file" accept=".mp3,audio/mpeg" className="mt-1 block text-sm font-normal" onChange={(e) => upload(e.target.files?.[0])} />
-            </label>
-            {msg && <p className="text-sm text-success">{msg}</p>}
-            {audioId && <audio controls controlsList="nodownload" src={`/api/audio/${audioId}`} className="w-full" />}
-          </div>
-        ) : (
-          <>
-            <Label t="Passage title"><input className="field font-normal" value={passageTitle} onChange={(e) => setPassageTitle(e.target.value)} /></Label>
-            <Label t="Passage content (simple HTML: p, b, i, u, ul, ol, table; sanitized on the server)"><textarea className="field h-40 py-2 font-mono text-sm font-normal" value={passageHtml} onChange={(e) => setPassageHtml(e.target.value)} /></Label>
-          </>
-        )}
-        {err && <p role="alert" className="text-sm text-red-700">{err}</p>}
-        <div className="flex justify-end gap-3">
-          <button onClick={onClose} className="rounded-lg border border-line-strong px-4 py-2 text-sm font-semibold">Cancel</button>
-          <button disabled={busy} onClick={save} className="rounded-lg bg-brand px-5 py-2 text-sm font-semibold text-white disabled:opacity-60">Save group</button>
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
-
-/** Jenis soal dipilih dari daftar kategori; "+ New type" membuat jenis baru tanpa meninggalkan form. */
-function TypePicker({ section, value, types, onChange, onCreated }: { section: string; value: string; types: QType[]; onChange: (t: string) => void; onCreated: () => void }) {
-  const [adding, setAdding] = useState(false);
-  const [name, setName] = useState("");
-  const [err, setErr] = useState("");
-  const list = types.filter((t) => t.section === section && (t.active || t.name.toLowerCase() === value.toLowerCase()));
-  const known = list.some((t) => t.name.toLowerCase() === value.toLowerCase());
-  async function create() {
-    setErr("");
-    try { await api("/api/admin/question-types", { method: "POST", ...json({ section, name }) }); onChange(name.trim()); setAdding(false); setName(""); onCreated(); }
-    catch (e) { setErr((e as Error).message); }
-  }
-  return (
-    <Label t="Question type">
-      {adding ? (
-        <div className="flex flex-col gap-2">
-          <div className="flex gap-2">
-            <input className="field font-normal" autoFocus placeholder="New type name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
-            <button type="button" className="btn-solid shrink-0" disabled={!name.trim()} onClick={create}>Add</button>
-            <button type="button" className="btn-outline shrink-0" onClick={() => { setAdding(false); setErr(""); }}>Cancel</button>
-          </div>
-          {err && <span role="alert" className="text-xs font-normal text-red-700">{err}</span>}
-        </div>
-      ) : (
-        <select className="field font-normal" value={known ? list.find((t) => t.name.toLowerCase() === value.toLowerCase())!.name : value} onChange={(e) => (e.target.value === "__new" ? setAdding(true) : onChange(e.target.value))}>
-          <option value="">Choose a type</option>
-          {!known && value && <option value={value}>{value} (not in the list yet)</option>}
-          {list.map((t) => <option key={t.id} value={t.name}>{t.name}</option>)}
-          <option value="__new">+ New type…</option>
-        </select>
+      <ErrorNote text={err || error} />
+      {note && (
+        <div role="status" className="rounded-lg bg-success-tint p-3 text-sm text-success"><p>{note.text}</p>
+          {note.skipped.length > 0 && <ul className="mt-1 max-h-40 list-disc overflow-y-auto pl-5 text-ink">{note.skipped.map((x, i) => <li key={i}>{x.stem}: {x.reason}</li>)}</ul>}</div>
       )}
-    </Label>
+
+      {canPublish && rows.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <label className="mr-2 flex min-h-[40px] items-center gap-2 font-semibold text-navy"><input type="checkbox" className="h-5 w-5" checked={allOn} onChange={() => setPicked(allOn ? new Set() : new Set(rows.map((r) => r._id)))} />{sel.length ? `${sel.length} selected` : "Select all on this page"}</label>
+          {sel.length > 0 && <>
+            <button className="btn-outline !min-h-[40px]" disabled={busy} onClick={() => ask("publish", sel)}>Publish</button>
+            <button className="btn-outline !min-h-[40px]" disabled={busy} onClick={() => ask("draft", sel)}>Move to draft</button>
+            <button className="btn-outline !min-h-[40px]" disabled={busy} onClick={() => ask("archive", sel)}>Archive</button>
+            {canGroup && <button className="btn-outline !min-h-[40px]" disabled={busy} onClick={() => setDlg("link")}>Link to audio / passage</button>}
+          </>}
+        </div>
+      )}
+
+      {loading && !data ? <Loading /> : (
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>Question</th><th>Category</th><th>Status</th><th /></tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r._id} className={picked.has(r._id) ? "!bg-brand-tint/50" : ""}>
+                  <td className="sm:max-w-md">
+                    <div className="flex items-start gap-3">
+                      {canPublish && <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0" aria-label={`Select: ${r.stem.slice(0, 60)}`} checked={picked.has(r._id)} onChange={() => toggle(r._id)} />}
+                      <div className="min-w-0">
+                        <button className="line-clamp-2 text-left font-semibold text-navy hover:text-brand" onClick={() => open(r)}>{r.stem}</button>
+                        {r.groupTitle && <p className="truncate text-xs text-ink-soft">{r.groupTitle}</p>}
+                        <p className="text-xs text-ink-soft sm:hidden">{CATEGORY[r.section]} · {r.type}</p>
+                        {!!r.issues?.length && <p className="mt-1 flex flex-wrap gap-1">{r.issues.map((x) => <span key={x} className="rounded-full bg-accent-tint px-2 py-0.5 text-[11px] font-semibold text-accent-dark">{x}</span>)}</p>}
+                      </div>
+                    </div>
+                  </td>
+                  <td className="max-sm:!hidden"><span className="font-semibold text-navy">{CATEGORY[r.section]}</span><br /><span className="text-xs text-ink-soft">{r.type}</span></td>
+                  <td><span className={BADGE[r.status] ?? "badge-muted"}>{r.status}</span></td>
+                  <td>
+                    <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm font-semibold sm:justify-end">
+                      {canPublish && r.status === "review" && <><button className="text-success" disabled={busy} onClick={() => bulk("publish", [r._id])}>Approve</button><button className="text-accent-dark" disabled={busy} onClick={() => bulk("draft", [r._id])}>Send back</button></>}
+                      <button className="text-brand" disabled={busy} onClick={() => open(r)}>{may(r) ? "Edit" : "View"}</button>
+                      <button className="text-brand" disabled={busy} onClick={() => duplicate(r._id)}>Duplicate</button>
+                      {canPublish && <button className="text-red-700" disabled={busy} onClick={() => remove(r)}>Delete</button>}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {data && rows.length === 0 && <tr><td colSpan={4} className="p-6 text-center text-ink-soft">{filtered ? "No questions match these filters." : "No questions yet. Click “+ New question” or import a file."}</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {data && data.total > 0 && <Pager page={page} pages={data.pages} total={data.total} size={size} onPage={setPage} onSize={(n) => { setSize(n); setPage(1); }} />}
+
+      {form && <QuestionEditor key={form.id ?? "new"} form={form} types={types} groups={groups} canPublish={canPublish} canGroup={canGroup} onTypesChanged={loadTypes} onGroupAdded={loadGroups} onClose={() => setForm(null)}
+        onSaved={(again) => { if (!again) setForm(null); reload(); }} onNewGroup={(section, pick) => setGroup({ section, pick })} />}
+      {view && <QuestionPreviewDialog q={view} onClose={() => setView(null)} />}
+      {dlg === "types" && <QuestionTypesDialog types={types} onClose={() => setDlg(null)} onChanged={() => { loadTypes(); reload(); }} />}
+      {dlg === "ai" && <AiQuestionDialog types={types} onClose={() => { setDlg(null); reload(); }} onSaved={() => { setDlg(null); reload(); }} />}
+      {dlg === "import" && <QuestionImportDialog onClose={(imported) => { setDlg(null); if (imported) reload(); }} />}
+      {dlg === "groups" && <GroupsDialog groups={groups} onClose={() => setDlg(null)} onChanged={loadGroups} onNew={() => setGroup({ section: f.section || "reading" })} onEdit={(id) => setGroup({ id })} onShow={(g) => { setDlg(null); setQInput(""); setF({ ...EMPTY, section: g.section, groupId: g.id }); setPage(1); }} />}
+      {dlg === "link" && <LinkDialog count={sel.length} groups={groups} sections={new Set(rows.filter((r) => picked.has(r._id)).map((r) => r.section))} busy={busy} onClose={() => setDlg(null)} onNew={(pick) => setGroup({ section: rows.find((r) => picked.has(r._id))?.section, pick })} onLink={(id) => bulk("set_group", sel, id)} />}
+      {group && <GroupDialog id={group.id} section={group.section} onClose={() => setGroup(null)} onSaved={async (id) => { await loadGroups(); group.pick?.(id); setGroup(null); }} />}
+    </div>
+  );
+}
+
+function LinkDialog({ count, groups, sections, busy, onClose, onNew, onLink }: { count: number; groups: Group[]; sections: Set<string>; busy: boolean; onClose: () => void; onNew: (pick: (id: string) => void) => void; onLink: (id: string) => void }) {
+  const [id, setId] = useState("");
+  const list = groups.filter((g) => sections.has(g.section));
+  return (
+    <Modal title={`Link ${many(count)}`} onClose={onClose}>
+      <div className="flex flex-col gap-4">
+        <p className="text-sm text-ink-soft">{sections.size > 1 ? "You selected more than one category. Only questions in the same category as the audio or passage are linked; the rest are skipped." : "If a question already has an audio or passage, it is replaced with this one."}</p>
+        <div className="flex gap-2">
+          <select className="field min-w-0" aria-label="Audio or passage" value={id} onChange={(e) => setId(e.target.value)}><option value="">Choose an audio or passage</option>{list.map((g) => <option key={g.id} value={g.id}>{CATEGORY[g.section]}: {groupName(g)}</option>)}</select>
+          <button className="btn-outline shrink-0" onClick={() => onNew(setId)}>+ New</button>
+        </div>
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button className="btn-outline" onClick={onClose}>Cancel</button><button className="btn-solid" disabled={!id || busy} onClick={() => onLink(id)}>Link</button></div>
+      </div>
+    </Modal>
   );
 }

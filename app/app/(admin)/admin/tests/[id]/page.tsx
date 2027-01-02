@@ -8,45 +8,67 @@ import { Loading, ErrorNote } from "@/components/Charts";
 import { ScheduleBoard } from "@/components/ScheduleBoard";
 import { TestDayBoard } from "@/components/TestDayBoard";
 import { ReportJobs } from "@/components/ReportJobs";
-import { Builder, KIND, LEARNING_KINDS, api, loadDraft, type Draft } from "@/components/TestBuilder";
+import { KIND, LEARNING_KINDS, SECTION, TestQuestions, TestSettings, count, loadDraft, saveDraft, type Draft, type TestMeta } from "@/components/TestBuilder";
+import { api } from "@/lib/client";
+import { useLeaveGuard } from "@/lib/useLeaveGuard";
 
 // Halaman satu tes: semua urusan tes dalam tab, menggantikan deretan tombol di daftar Tests dan editor di bawah halaman.
-const TABS = [["overview", "Overview"], ["setup", "Questions & settings"], ["schedule", "Schedule"], ["live", "Live (test day)"], ["results", "Results"]] as const;
+const TABS = [["overview", "Overview"], ["questions", "Questions"], ["settings", "Settings"], ["schedule", "Schedule"], ["live", "Live (test day)"], ["results", "Results"]] as const;
 type Tab = (typeof TABS)[number][0];
-type Meta = { archived?: boolean; updatedAt?: string; createdAt?: string; scheduled?: boolean };
-const SECTION: Record<string, string> = { listening: "Listening", structure: "Structure & WE", reading: "Reading" };
 
 export default function TestPage({ params }: { params: { id: string } }) {
   const router = useRouter();
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [meta, setMeta] = useState<Meta>({});
+  const [v, setV] = useState<Draft | null>(null); // yang sedang diubah; satu untuk tab Questions dan Settings
+  const [busy, setBusy] = useState(false);
+  const [meta, setMeta] = useState<TestMeta>({});
   const [err, setErr] = useState("");
   const [tab, setTab] = useState<Tab>("overview");
-  const [rev, setRev] = useState(0); // editor dipasang ulang setelah disimpan agar memakai data terbaru
 
   const load = useCallback(async () => {
     try {
-      const [d, raw] = await Promise.all([loadDraft(params.id), api(`/api/admin/tests/${params.id}`)]);
-      setDraft(d); setMeta(raw); setErr(""); setRev((r) => r + 1);
+      const d = await loadDraft(params.id);
+      setDraft(d.draft); setV(d.draft); setMeta(d.meta); setErr("");
     } catch (e) { setErr((e as Error).message); }
   }, [params.id]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get("tab");
-    if (t && TABS.some(([k]) => k === t)) setTab(t as Tab);
+    if (t === "setup") setTab("questions");
+    else if (t && TABS.some(([k]) => k === t)) setTab(t as Tab);
   }, []);
   const go = (t: Tab) => { setTab(t); window.history.replaceState(null, "", `?tab=${t}`); };
 
+  const dirty = JSON.stringify(v) !== JSON.stringify(draft);
+  useLeaveGuard(dirty);
+
   if (err && !draft) return <ErrorNote text={err} />;
-  if (!draft) return <Loading />;
+  if (!draft || !v) return <Loading />;
   const learning = LEARNING_KINDS.includes(draft.kind);
-  const status = meta.archived ? "Archived" : draft.active ? (draft.testMode ? "Live · test mode (admins and QA only)" : "Live") : "Draft";
-  const questions = draft.sections.reduce((a, s) => a + s.questionIds.length, 0);
-  const minutes = Math.round(draft.sections.reduce((a, s) => a + s.durationSec, 0) / 60);
+  const status = meta.archived ? "Archived" : draft.testMode ? (draft.active ? "Open · test mode (admins and QA only)" : "Draft, testing (admins and QA only)") : draft.active ? "Open to participants" : "Closed";
+  const questions = count(draft), used = draft.sections.filter((s) => s.questionIds.length);
+  const minutes = Math.round(used.reduce((a, s) => a + s.durationSec, 0) / 60);
   const tabs = TABS.filter(([k]) => !(learning && (k === "schedule" || k === "live" || k === "results")));
 
+  async function save(next: Draft) {
+    setBusy(true); setErr("");
+    try { await saveDraft(next); await load(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  }
+  async function openUp() {
+    const empty = learning || draft!.kind === "practice" ? [] : draft!.sections.filter((s) => !s.questionIds.length).map((s) => SECTION[s.name]);
+    if (await askConfirm(`${questions} questions, ${minutes} minutes.${empty.length ? ` ${empty.join(" and ")} ${empty.length > 1 ? "have" : "has"} no questions and will be left out.` : ""} After the first participant takes it, the questions and durations are locked.`, { title: "Open to participants?", confirmLabel: "Open", danger: false })) save({ ...draft!, active: true, testMode: false });
+  }
+  const live = draft.active && !draft.testMode;
+  const steps: { name: string; what: React.ReactNode; done: boolean; action?: React.ReactNode }[] = [
+    { name: "Add questions", done: questions > 0, what: questions ? used.map((s) => `${SECTION[s.name]} ${s.questionIds.length}`).join(", ") : "Choose them from the Question Bank.", action: <button className="btn-outline !min-h-[40px]" onClick={() => go("questions")}>{questions ? "Edit" : "Add questions"}</button> },
+    { name: "Check the settings", done: live, what: "Time, rules, scoring, and attempts. The defaults follow the official format.", action: <button className="btn-outline !min-h-[40px]" onClick={() => go("settings")}>Settings</button> },
+    { name: "Try it yourself", done: live, what: "See it exactly as participants do. Nothing is saved.", action: questions > 0 && <Link className="btn-outline !min-h-[40px]" href={`/admin/tests/${params.id}/preview`}>Preview</Link> },
+    ...(learning ? [{ name: draft.kind === "quiz" ? "Attach it to a unit" : "Attach it to a course", done: !!meta.usedIn, what: meta.usedIn ? `Used in ${meta.usedIn}.` : "Learners open it from there, not from My Tests.", action: <Link className="btn-outline !min-h-[40px]" href="/admin/courses">Courses & Units</Link> }] : []),
+    { name: "Open to participants", done: live, what: live ? (learning || !meta.scheduled ? "It is open." : "Only participants with a seat can take it, during their session.") : "Until then only admins and QA testers can see it.", action: !live && questions > 0 && <button className="btn-solid !min-h-[40px]" disabled={busy || dirty} onClick={openUp}>Open to participants</button> },
+  ];
+
   async function archive(on: boolean) {
-    if (on && !(await askConfirm(draft!.active ? "The test is turned off for participants and moved to Archived. Its results and schedule stay. You can restore it any time." : "The test moves to Archived. You can restore it any time.", { title: "Archive this test?", confirmLabel: "Archive" }))) return;
+    if (on && !(await askConfirm(live ? "The test is turned off for participants and moved to Archived. Its results and schedule stay. You can restore it any time." : "The test moves to Archived. You can restore it any time.", { title: "Archive this test?", confirmLabel: "Archive" }))) return;
     try { await api(`/api/admin/tests/${params.id}/archive`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ archived: on }) }); load(); }
     catch (e) { setErr((e as Error).message); }
   }
@@ -64,13 +86,13 @@ export default function TestPage({ params }: { params: { id: string } }) {
           <h1 className="page-title">{draft.name}</h1>
           <p className="text-sm text-ink-soft"><StatusDot status={status} /> {status} · {questions} questions · {minutes} min · taken {draft.attempts.toLocaleString("en")}×</p>
         </div>
-        <div className="flex gap-2">
-          <Link className="btn-solid" href={`/admin/tests/${params.id}/preview`}>Preview as participant</Link>
+        <div className="flex flex-wrap gap-2">
+          <Link className="btn-outline" href={`/admin/tests/${params.id}/preview`}>Preview as participant</Link>
           {meta.archived ? <button className="btn-outline" onClick={() => archive(false)}>Restore</button> : <button className="btn-outline" onClick={() => archive(true)}>Archive</button>}
           {draft.attempts === 0 && <button className="btn-outline !text-red-700" onClick={remove}>Delete</button>}
         </div>
       </div>
-      {err && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{err}</p>}
+      {err && !dirty && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{err}</p>}
 
       <div role="tablist" aria-label="Test sections" className="-mx-1 flex gap-1 overflow-x-auto border-b border-line px-1">
         {tabs.map(([k, label]) => (
@@ -80,34 +102,41 @@ export default function TestPage({ params }: { params: { id: string } }) {
       </div>
 
       {tab === "overview" && (
-        <div className="grid gap-4 lg:grid-cols-3">
-          <section className="card lg:col-span-2">
-            <h2 className="mb-3 font-display text-lg font-extrabold text-navy">Sections</h2>
-            <ul className="flex flex-col divide-y divide-line">
-              {draft.sections.map((s) => <li key={s.name} className="flex justify-between py-2 text-sm"><span className="font-semibold text-navy">{SECTION[s.name] ?? s.name}</span><span className="text-ink-soft">{s.questionIds.length} questions · {Math.round(s.durationSec / 60)} min</span></li>)}
-            </ul>
-            <h2 className="mb-2 mt-5 font-display text-lg font-extrabold text-navy">Rules</h2>
-            <div className="flex flex-wrap gap-1.5 text-xs">
-              {[[draft.secureMode, "Secure mode"], [draft.screenWatch, "Live screen view"], [draft.shuffleQuestions, "Shuffled questions"], [draft.shuffleWithinParts, "Shuffled within parts"], [draft.shuffleOptions, "Shuffled options"], [(draft.resultDelayMin ?? 0) > 0, `Results after ${draft.resultDelayMin} min`], [(draft.maxAttempts ?? 0) > 0, `Max ${draft.maxAttempts} attempts`]]
-                .filter(([on]) => on).map(([, l]) => <span key={String(l)} className="badge-muted">{l}</span>)}
-              {!draft.secureMode && !draft.screenWatch && !draft.shuffleQuestions && !draft.shuffleWithinParts && !draft.shuffleOptions && !draft.resultDelayMin && !draft.maxAttempts && <span className="text-ink-soft">Default rules.</span>}
-            </div>
-            <button className="btn-outline mt-5" onClick={() => go("setup")}>Edit questions & settings</button>
-          </section>
-          <section className="card flex flex-col gap-3 text-sm">
-            <h2 className="font-display text-lg font-extrabold text-navy">Next step</h2>
-            {meta.archived ? <p className="text-ink-soft">Archived. Restore it to use it again.</p>
-              : !draft.active ? <p className="text-ink-soft">Draft: participants cannot see it. Finish the questions, then turn on <b>Active</b> in Questions & settings.</p>
-              : draft.testMode ? <p className="text-ink-soft">Only admins and QA testers can see it. Try it, then turn off <b>Test mode</b> in Questions & settings.</p>
-              : learning ? <p className="text-ink-soft">Live. Learners take it from its course in <Link href="/admin/courses" className="font-semibold text-brand">Courses & Units</Link>.</p>
-              : <p className="text-ink-soft">Live. {meta.scheduled ? "Only participants with a seat can take it, during their session." : "Set up sessions in Schedule if only some participants should take it."}</p>}
-            {!learning && <button className="btn-outline" onClick={() => go("schedule")}>Open schedule</button>}
-            {!learning && draft.attempts > 0 && <button className="btn-outline" onClick={() => go("results")}>See results</button>}
-            {draft.attempts > 0 && <p className="text-xs text-ink-soft">Taken by participants, so the question set and durations are locked. Make a new test to change them.</p>}
-          </section>
+        <div className="flex flex-col gap-5">
+          {meta.archived ? <p className="card text-sm text-ink-soft">Archived. Restore it to use it again.</p> : (
+            <ol className="card flex flex-col divide-y divide-line !py-2" aria-label="Steps">
+              {steps.map((x, i) => (
+                <li key={x.name} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 text-sm">
+                  <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold ${x.done ? "bg-success-tint text-success" : "bg-canvas text-ink-soft"}`}>{x.done ? "✓" : i + 1}</span>
+                  <span className="min-w-0 flex-1 basis-40"><b className="text-navy">{x.name}</b><span className="block text-ink-soft">{x.what}</span></span>{x.action}
+                </li>
+              ))}
+            </ol>
+          )}
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>Section</th><th>Questions</th><th>Time</th></tr></thead>
+              <tbody>
+                {used.map((s) => <tr key={s.name}><td className="font-semibold text-navy">{SECTION[s.name] ?? s.name}</td><td>{s.questionIds.length}</td><td>{Math.round(s.durationSec / 60)} min</td></tr>)}
+                {!used.length && <tr><td colSpan={3} className="p-6 text-center text-ink-soft">No questions yet.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <b className="mr-1 text-sm text-navy">Rules on:</b>
+            {(() => { const on = ([[draft.secureMode, "Secure mode"], [draft.screenWatch, "Live screen view"], [draft.shuffleQuestions, "Shuffled questions"], [draft.shuffleWithinParts, "Shuffled inside parts"], [draft.shuffleOptions, "Shuffled options"], [draft.resultDelayMin > 0, `Results after ${draft.resultDelayMin} min`], [draft.maxAttempts > 0, `Max ${draft.maxAttempts} attempts`]] as [boolean, string][]).filter(([x]) => x);
+              return on.length ? on.map(([, l]) => <span key={l} className="badge-muted">{l}</span>) : <span className="text-ink-soft">none</span>; })()}
+          </div>
         </div>
       )}
-      {tab === "setup" && <Builder key={rev} inline draft={draft} kinds={learning ? LEARNING_KINDS : Object.keys(KIND).filter((k) => !LEARNING_KINDS.includes(k))} onSaved={() => load()} />}
+      {tab === "questions" && <TestQuestions v={v} onChange={setV} />}
+      {tab === "settings" && <TestSettings v={v} onChange={setV} kinds={learning ? LEARNING_KINDS : Object.keys(KIND).filter((k) => !LEARNING_KINDS.includes(k))} />}
+      {dirty && (
+        <div role="region" aria-label="Unsaved changes" className="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand bg-white px-4 py-3 shadow-lg">
+          <span className="text-sm font-semibold text-navy">{err ? <span className="text-red-700">{err}</span> : "You have unsaved changes"}</span>
+          <span className="flex gap-2"><button className="btn-outline" disabled={busy} onClick={() => { setV(draft); setErr(""); }}>Discard</button><button className="btn-solid" disabled={busy || !v.name.trim()} onClick={() => save(v)}>{busy ? "Saving…" : "Save changes"}</button></span>
+        </div>
+      )}
       {tab === "schedule" && <ScheduleBoard testId={params.id} embedded />}
       {tab === "live" && <TestDayBoard testId={params.id} />}
       {tab === "results" && (
@@ -130,6 +159,6 @@ export default function TestPage({ params }: { params: { id: string } }) {
 }
 
 function StatusDot({ status }: { status: string }) {
-  const c = status.startsWith("Live") ? (status.includes("test mode") ? "bg-accent" : "bg-success") : status === "Draft" ? "bg-ink-soft" : "bg-line-strong";
+  const c = status.includes("QA only") ? "bg-accent" : status.startsWith("Open") ? "bg-success" : "bg-line-strong";
   return <span aria-hidden className={`inline-block h-2 w-2 rounded-full align-middle ${c}`} />;
 }
