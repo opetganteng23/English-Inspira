@@ -61,7 +61,7 @@ export function AppearanceSettings() {
           return (
             <div key={slot} className="flex flex-col gap-3 rounded-xl border border-line p-4">
               <div><p className="font-semibold text-navy">{title}</p><p className="text-xs text-ink-soft">{help}</p></div>
-              <div className="relative flex h-40 flex-col justify-between overflow-hidden rounded-lg p-4" style={url ? { background: `linear-gradient(rgba(248,250,253,${overlay / 100}),rgba(248,250,253,${overlay / 100})), url("${url}") center/cover` } : { background: "#0A2257" }}>
+              <div className="relative flex h-40 flex-col justify-between overflow-hidden rounded-lg p-4" style={url ? { background: `linear-gradient(rgba(248,250,253,${overlay / 100}),rgba(248,250,253,${overlay / 100})), url("${url}") center/cover` } : { background: "#0B2F55" }}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src="/brand/logo.png" alt="" className={`h-9 w-auto self-start ${url ? "" : "rounded-lg bg-white px-2 py-1"}`} />
                 <p className={`font-display text-lg font-extrabold ${url ? "text-navy" : "text-white"}`}>Welcome back.</p>

@@ -19,7 +19,7 @@ function svgFor(text: string) {
   const r = (a: number, b: number) => a + Math.random() * (b - a);
   // Gangguan tipis dan pucat, digambar DI BELAKANG huruf supaya tidak menutupi bentuknya.
   const noise = Array.from({ length: 3 }, () => `<path d="M${randomInt(0, w)} ${randomInt(0, h)} Q${randomInt(0, w)} ${randomInt(0, h)} ${randomInt(0, w)} ${randomInt(0, h)}" stroke="#${["8FA6C8", "B7C4D9", "D4BE6A"][randomInt(0, 3)]}" stroke-width="1" fill="none" opacity="0.5"/>`).join("");
-  const dots = Array.from({ length: 18 }, () => `<circle cx="${randomInt(0, w)}" cy="${randomInt(0, h)}" r="${randomInt(1, 2)}" fill="#B7C4D9" opacity="0.5"/>`).join("");
+  const dots = Array.from({ length: 18 }, () => `<circle cx="${randomInt(0, w)}" cy="${randomInt(0, h)}" r="${randomInt(1, 2)}" fill="#B3C6D9" opacity="0.5"/>`).join("");
   // Setiap huruf: goresan dengan skala, kemiringan, rotasi, dan getaran titik acak, dalam sel selebar 31 px agar tidak bertumpuk.
   const letters = [...text].map((c, i) => {
     const sx = r(1.7, 1.95), sy = r(2.2, 2.45), rot = r(-0.14, 0.14), skew = r(-0.08, 0.08);
@@ -28,9 +28,9 @@ function svgFor(text: string) {
       const X = (x + r(-0.3, 0.3)) * sx + (y * skew), Y = (y + r(-0.3, 0.3)) * sy;
       return `${(ox + X * Math.cos(rot) - Y * Math.sin(rot)).toFixed(1)} ${(oy + X * Math.sin(rot) + Y * Math.cos(rot)).toFixed(1)}`;
     };
-    return GLYPHS[c].map((line) => `<path d="M${line.map(pt).join(" L")}" stroke="#0A2257" stroke-width="${r(2.8, 3.2).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`).join("");
+    return GLYPHS[c].map((line) => `<path d="M${line.map(pt).join(" L")}" stroke="#0B2F55" stroke-width="${r(2.8, 3.2).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`).join("");
   }).join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="100%" height="100%" fill="#EEF3FA"/>${dots}${noise}${letters}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="100%" height="100%" fill="#ECF3F9"/>${dots}${noise}${letters}</svg>`;
 }
 
 /** Tantangan baru untuk captcha bawaan. Jawaban tidak disimpan di server; hanya tanda tangannya. */

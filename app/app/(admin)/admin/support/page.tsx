@@ -201,7 +201,7 @@ function Bubble({ m, prev }: { m: Msg; prev?: Msg }) {
   const first = newDay || prev!.from !== m.from || prev!.byName !== m.byName;
   const isNote = m.from === "system" && m.body.startsWith("Internal note: ");
   const event = m.from === "system" && !isNote && m.byName !== "AI help";
-  const side = m.from === "staff" ? "self-end rounded-tr-md bg-[#D5E4F8]" : isNote ? "self-end rounded-tr-md bg-accent-tint ring-1 ring-accent/50" : "self-start rounded-tl-md bg-white ring-1 ring-line";
+  const side = m.from === "staff" ? "self-end rounded-tr-md bg-[#D3E4F4]" : isNote ? "self-end rounded-tr-md bg-accent-tint ring-1 ring-accent/50" : "self-start rounded-tl-md bg-white ring-1 ring-line";
   const label = isNote ? `Internal note · ${m.byName ?? "Staff"}` : m.from === "system" ? "AI help before this request" : m.from === "staff" ? m.byName ?? "Support" : null;
   return (
     <>

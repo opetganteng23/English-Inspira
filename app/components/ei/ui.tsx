@@ -2,23 +2,34 @@
 
 import Link from "next/link";
 import { forwardRef, useId, useState } from "react";
+import { Model, type NamaModel } from "@/components/tiga/Tiga";
 
 // Komponen dasar sisi peserta (buku handoff Bab 4). Satu komponen menerima data berbeda; jangan membuat salinan per layar.
 
 /** Gunung sebagai penanda progres (4.6). `at` 0 = kaki gunung, 4 = puncak. Hanya hiasan, posisinya selalu juga ditulis sebagai teks. */
 const TITIK: [number, number][] = [[172, 507], [326, 451], [313, 374], [378, 288], [367, 150]];
 export function Mountain({ at = 0, className = "" }: { at?: number; className?: string }) {
-  const n = Math.max(0, Math.min(4, at)), a = TITIK[Math.floor(n)], b = TITIK[Math.ceil(n)], f = n % 1;
+  const [siap, setSiap] = useState(false), n = Math.max(0, Math.min(4, at));
+  return (
+    <div aria-hidden className={`relative overflow-hidden ${className.includes("absolute") ? "!absolute" : ""} ${className}`}>
+      {/* Gambar datar tampil lebih dulu, dan tetap dipakai bila perangkat tidak mendukung 3D. */}
+      {!siap && <GunungDatar n={n} className="absolute inset-0 h-full w-full" />}
+      <Model model="gunung" at={n} saatSiap={() => setSiap(true)} className={`absolute inset-0 h-full w-full transition-opacity duration-500 ${siap ? "opacity-100" : "opacity-0"}`} />
+    </div>
+  );
+}
+function GunungDatar({ n, className }: { n: number; className: string }) {
+  const a = TITIK[Math.floor(n)], b = TITIK[Math.ceil(n)], f = n % 1;
   const x = a[0] + (b[0] - a[0]) * f, y = a[1] + (b[1] - a[1]) * f;
   return (
     <svg viewBox="0 0 620 620" preserveAspectRatio="xMidYMax meet" aria-hidden className={className}>
       {/* Gambar selalu utuh; langit, bukit, dan tanah dilanjutkan melewati bingkai supaya memenuhi ruang yang lebih lebar. */}
-      <rect x="-3000" y="-3000" width="6620" height="3620" fill="#193a80" />
-      <path d="M-3000 311H1V471H-3000Z M619 285H3620V471H619Z" fill="#3463b3" />
+      <rect x="-3000" y="-3000" width="6620" height="3620" fill="#14426f" />
+      <path d="M-3000 311H1V471H-3000Z M619 285H3620V471H619Z" fill="#2f6da8" />
       <circle cx="475" cy="148" r="79" fill="var(--color-gold)" />
-      <path d="M0 311 C60 262 150 250 225 304 L225 470 L0 470Z M440 236 C500 236 560 254 620 285 L620 470 L420 470Z" fill="#3463b3" />
-      <path d="M367 130 C290 165 215 330 130 460 L440 470 C425 350 395 220 367 130Z" fill="#7097db" />
-      <path d="M367 130 C400 145 430 190 470 250 C520 325 575 405 652 470 L425 470 C435 370 395 230 367 130Z" fill="#4b78c4" />
+      <path d="M0 311 C60 262 150 250 225 304 L225 470 L0 470Z M440 236 C500 236 560 254 620 285 L620 470 L420 470Z" fill="#2f6da8" />
+      <path d="M367 130 C290 165 215 330 130 460 L440 470 C425 350 395 220 367 130Z" fill="#6ca4d6" />
+      <path d="M367 130 C400 145 430 190 470 250 C520 325 575 405 652 470 L425 470 C435 370 395 230 367 130Z" fill="#4583bd" />
       <path d="M0 435 C90 415 180 432 260 446 C330 458 400 455 440 451 C500 446 560 462 620 458 L620 620 L0 620Z" fill="var(--color-navy)" />
       <path d="M-3000 435H1V620H-3000Z M619 458H3620V620H619Z" fill="var(--color-navy)" />
       <path d="M367 53 L367 140" stroke="#fff" strokeWidth="7" strokeLinecap="round" />
@@ -73,7 +84,11 @@ export const PasswordField = forwardRef<HTMLInputElement, FieldProps>(function P
   );
 });
 
-export const Judul = ({ t, s }: { t: React.ReactNode; s?: React.ReactNode }) => <div className="flex flex-col gap-1.5"><h1 className="ei-h1">{t}</h1>{s && <p className="ei-sub">{s}</p>}</div>;
+/** Judul halaman. `model` menaruh pulau 3D kecil di sampingnya. */
+export const Judul = ({ t, s, model }: { t: React.ReactNode; s?: React.ReactNode; model?: NamaModel }) => {
+  const isi = <div className="flex min-w-0 flex-col gap-1.5"><h1 className="ei-h1">{t}</h1>{s && <p className="ei-sub">{s}</p>}</div>;
+  return model ? <div data-hover className="flex items-center justify-between gap-4">{isi}<Model model={model} className="h-[92px] w-[104px] shrink-0 sm:-my-5 sm:h-[150px] sm:w-[190px]" /></div> : isi;
+};
 export const Memuat = ({ teks = "Memuat halaman Anda" }: { teks?: string }) => (
   <div role="status" className="flex flex-col gap-5"><span className="sr-only">{teks}</span><div className="h-10 w-56 animate-pulse rounded-xl bg-ei-pale motion-reduce:animate-none" /><div className="h-64 animate-pulse rounded-3xl bg-ei-pale motion-reduce:animate-none" /><div className="h-28 animate-pulse rounded-3xl bg-ei-pale motion-reduce:animate-none" /></div>
 );

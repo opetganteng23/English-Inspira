@@ -17,14 +17,14 @@ function Bedanya({ p }: { p: ProgramJson }) {
 
 export function HalamanSimulasi({ p }: { p: ProgramJson }) {
   const s = p.simulation, t = s.test ?? STANDAR, bar = <BarBagian sections={t.sections} soal={t.questions} menit={t.minutes} />;
-  const kepala = <><Balik href="/tests">Tes saya</Balik><Judul t="Simulasi EPTA" s="Tes penuh untuk mengukur kesiapan Anda sebelum tes resmi." /></>;
+  const kepala = <><Balik href="/tests">Tes saya</Balik><Judul model="target" t="Simulasi EPTA" s="Tes penuh untuk mengukur kesiapan Anda sebelum tes resmi." /></>;
   const mulai = s.attemptId ? `/test-room/${s.attemptId}` : s.test ? `/tests/prepare/${s.test.id}` : null;
   const kosong = s.limited ? "Batas percobaan simulasi Anda sudah tercapai. Hubungi admin lewat Bantuan bila Anda membutuhkannya lagi." : "Belum ada simulasi yang bisa dimulai sekarang. Kami akan menampilkannya di sini begitu penyelenggara membukanya.";
 
   if (p.status !== "done") return <>{kepala}<Hero tag="Terkunci" title="Terbuka setelah tes awal dan 6 sesi latihan" side={bar} text="Tes awal menentukan rencana latihan Anda. Simulasi terbuka setelah enam sesi latihan pertama selesai."><Actions><Link href="/tests" className="ei-btn-gold">Lihat tes awal Anda</Link></Actions></Hero><Bedanya p={p} /></>;
   if (!s.open) return <>{kepala}
     <Hero tag="Terkunci" title={`${s.left} sesi latihan lagi`} side={bar} text={`Simulasi terbuka setelah ${s.need} sesi latihan selesai.`}>
-      <div className="flex w-full flex-col gap-2"><div aria-hidden className="flex max-w-[460px] gap-1.5">{Array.from({ length: s.need }, (_, i) => <span key={i} className={`h-3 flex-1 rounded-full ${i < s.done ? "bg-ei-gold" : "bg-[#3a588f]"}`} />)}</div><p className="text-[15px]">{s.done} dari {s.need} sesi selesai</p></div>
+      <div className="flex w-full flex-col gap-2"><div aria-hidden className="flex max-w-[460px] gap-1.5">{Array.from({ length: s.need }, (_, i) => <span key={i} className={`h-3 flex-1 rounded-full ${i < s.done ? "bg-ei-gold" : "bg-[#37608c]"}`} />)}</div><p className="text-[15px]">{s.done} dari {s.need} sesi selesai</p></div>
       <Actions><Link href="/latihan" className="ei-btn-gold">Lanjutkan latihan</Link></Actions>
     </Hero><Bedanya p={p} /></>;
 

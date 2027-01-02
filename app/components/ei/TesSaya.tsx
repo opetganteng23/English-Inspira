@@ -48,7 +48,7 @@ export function TesSaya({ p }: { p: ProgramJson }) {
   const tambahan = (lain.data?.tests ?? []).filter((t) => t.unlocked && (t.kind === "practice" || t.testMode));
   return (
     <>
-      <Judul t="Tes saya" s="Tes yang bisa dikerjakan, yang akan datang, dan yang sudah selesai." />
+      <Judul model="laptop" t="Tes saya" s="Tes yang bisa dikerjakan, yang akan datang, dan yang sudah selesai." />
       <KartuTes p={p} />
       {sebelum ? <div className="grid items-start gap-8 lg:grid-cols-2"><Persiapan p={p} centang /><AturanTes satuArah={p.placement?.secure ?? true} /></div> : <AturanTes satuArah={p.placement?.secure ?? true} />}
       <section><h2 className="ei-h2 mb-1">Tes berikutnya</h2>

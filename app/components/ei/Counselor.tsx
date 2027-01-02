@@ -84,7 +84,7 @@ export function HalamanCounselor({ p }: { p: ProgramJson }) {
   const { reload } = useProgram(), belum = p.status !== "done";
   return (
     <>
-      <Judul t="AI Counselor" s={belum ? "Membantu Anda bersiap, lalu menjelaskan hasil setelah tes." : "Menjelaskan hasil Anda dan menyusun langkah berikutnya."} />
+      <Judul model="robot" t="AI Counselor" s={belum ? "Membantu Anda bersiap, lalu menjelaskan hasil setelah tes." : "Menjelaskan hasil Anda dan menyusun langkah berikutnya."} />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.42fr)_minmax(0,1fr)]">
         <Obrolan p={p} onRencana={reload} />
         <div className="flex flex-col gap-5">

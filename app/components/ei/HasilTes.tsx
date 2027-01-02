@@ -7,7 +7,9 @@ import { tglId, tglJam } from "@/lib/tanggal";
 import { jenisTes, namaBagian, teksTarget, type Bagian } from "@/lib/istilah";
 import type { ProgramJson } from "@/lib/program";
 import type { Hasil } from "@/lib/hasil";
+import { Model } from "@/components/tiga/Tiga";
 import { Bar, GrafikSkor, namaiHasil } from "./Grafik";
+import { GrafikRinci } from "./GrafikRinci";
 import { useProgram } from "./PesertaShell";
 import { Actions, Balik, Baris, Gagal, Hero, Judul, Memuat, Tag } from "./ui";
 
@@ -43,7 +45,7 @@ function KartuSkor({ h }: { h: H }) {
       <div>
         <div aria-hidden className="relative pt-7">
           {t && <span className="absolute top-0 whitespace-nowrap text-sm font-semibold" style={{ left: pos(t), transform: `translateX(${t >= 620 ? "-90%" : "-50%"})` }}>Target {teksTarget(t)}</span>}
-          <div className="h-3 overflow-hidden rounded-full bg-[#3a588f]"><div className="h-full rounded-full bg-ei-gold" style={{ width: pos(h.score ?? 310) }} /></div>
+          <div className="h-3 overflow-hidden rounded-full bg-[#37608c]"><div className="h-full rounded-full bg-ei-gold" style={{ width: pos(h.score ?? 310) }} /></div>
           {t && <span className="absolute top-[22px] h-[22px] w-1 rounded bg-white" style={{ left: `calc(${pos(t)} - 2px)` }} />}
         </div>
         <p className="mt-1.5 flex justify-between text-sm text-ei-on-navy" aria-label="Skala skor 310 sampai 677"><span>310</span><span>677</span></p>
@@ -62,7 +64,7 @@ function PerBagianTopik({ h, counselor }: { h: H; counselor: boolean }) {
     <section className="flex flex-col gap-5">
       <div><h2 className="ei-h2">Hasil per bagian</h2><p className="ei-sub">Pilih bagian untuk melihat topiknya.</p></div>
       <div role="group" aria-label="Bagian tes" className={`grid gap-3 ${h.sections.length > 1 ? "sm:grid-cols-3" : ""}`}>
-        {h.sections.map((x) => <button key={x.section} type="button" aria-pressed={x === s} onClick={() => setSec(x.section)} className={`flex min-h-[96px] flex-col gap-2 rounded-2xl border-2 px-4 py-4 text-left ${x === s ? "border-ei-blue bg-ei-pale" : "border-ei-border bg-white hover:bg-ei-pale"}`}><span className="flex w-full items-baseline justify-between gap-2"><b className="font-display text-lg font-bold">{namaBagian(x.section)}</b><span className="text-sm font-semibold">{label(x.section)}</span></span><span className="w-full"><Bar nilai={x.raw} dari={x.total} /></span><span className="ei-num text-[15px]">{x.raw} dari {x.total} benar</span></button>)}
+        {h.sections.map((x) => <button key={x.section} type="button" aria-pressed={x === s} onClick={() => setSec(x.section)} className={`flex min-h-[96px] flex-col gap-2 rounded-2xl border-2 px-4 py-4 text-left ${x === s ? "border-ei-blue bg-ei-pale" : "border-ei-border bg-white hover:bg-ei-pale"}`}><Model kecil model={x.section === "listening" ? "headphone" : x.section === "reading" ? "buku" : "dokumen"} className="-mb-1 h-[84px] w-full" /><span className="flex w-full items-baseline justify-between gap-2"><b className="font-display text-lg font-bold">{namaBagian(x.section)}</b><span className="text-sm font-semibold">{label(x.section)}</span></span><span className="w-full"><Bar nilai={x.raw} dari={x.total} /></span><span className="ei-num text-[15px]">{x.raw} dari {x.total} benar</span></button>)}
       </div>
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]" aria-live="polite">
         <div className="flex flex-col gap-4"><h3 className="ei-h3">Topik {namaBagian(s.section)}</h3>
@@ -102,6 +104,7 @@ function IsiHasil({ h, p, utuh }: { h: H; p: ProgramJson | null; utuh?: boolean 
     <>
       <KartuSkor h={h} />
       <PerBagianTopik key={h.id} h={h} counselor={counselor} />
+      <GrafikRinci key={`g${h.id}`} id={h.id} riwayat={p?.history ?? []} />
       {utuh && p && !p.access.ended && <RencanaRingkas p={p} />}
       <Actions>
         {p && !p.access.ended && <Link href="/latihan" className="ei-btn-blue">Mulai latihan{h.weakest ? ` ${namaBagian(h.weakest)}` : ""}</Link>}
@@ -138,7 +141,7 @@ export function HasilUtama({ p }: { p: ProgramJson }) {
   const { data, error, reload } = useHasil(id);
   if (p.pending) return (
     <>
-      <Judul t="Hasil tes" /><BarisSertifikat p={p} />
+      <Judul model="grafik" t="Hasil tes" /><BarisSertifikat p={p} />
       <Hero tag="Menunggu hasil" title={p.pending.releaseAt ? `Hasil diumumkan ${tglJam(p.pending.releaseAt)}` : "Hasil Anda sedang diperiksa"} text={`Tes awal Anda sudah diterima${p.pending.submittedAt ? ` ${tglJam(p.pending.submittedAt)}` : ""}. ${p.institution?.name ?? "Penyelenggara"} mengumumkan hasilnya, lalu kami mengirim email. Anda tidak perlu membuka halaman ini berulang kali.`}><Actions><Link href="/latihan" className="ei-btn-gold">Latihan sambil menunggu</Link></Actions></Hero>
       <section><h2 className="ei-h2 mb-3">Yang akan Anda terima</h2><ul className="flex list-disc flex-col gap-2 pl-5"><li>Perkiraan skor dan level Anda</li><li>Hasil Listening, Structure, dan Reading, sampai ke topiknya</li><li>Rencana latihan untuk minggu pertama</li></ul></section>
       {p.history.length > 0 && <Riwayat p={p} />}
@@ -146,14 +149,14 @@ export function HasilUtama({ p }: { p: ProgramJson }) {
   );
   if (!id) return (
     <>
-      <Judul t="Hasil tes" /><BarisSertifikat p={p} />
+      <Judul model="grafik" t="Hasil tes" /><BarisSertifikat p={p} />
       {p.score != null ? <Hero tag="Hasil dicatat" title={`Skor Anda ${p.score}`} text="Hasil ini dicatat oleh penyelenggara. Rincian per bagian dan topik muncul setelah Anda mengerjakan tes di sini."><Actions><Link href="/latihan" className="ei-btn-gold">Buka Latihan</Link></Actions></Hero>
         : <Hero tag="Belum ada hasil" title="Hasil Anda muncul di sini setelah tes awal" text={p.status === "ready" ? "Tes awal Anda sudah siap dimulai." : p.status === "waiting" && p.placement?.opensAt ? `Tes awal Anda dibuka ${tglJam(p.placement.opensAt)}.` : `${p.institution?.name ?? "Penyelenggara"} sedang menentukan jadwal tes awal Anda.`}><Actions><Link href="/tests" className="ei-btn-gold">Buka Tes saya</Link></Actions></Hero>}
     </>
   );
   return (
     <>
-      <Judul t="Hasil tes" /><BarisSertifikat p={p} />
+      <Judul model="grafik" t="Hasil tes" /><BarisSertifikat p={p} />
       {error ? <Gagal teks={error} ulang={reload} /> : !data ? <Memuat teks="Memuat hasil Anda" /> : <IsiHasil h={data} p={p} utuh />}
       <Riwayat p={p} kini={id} />
     </>

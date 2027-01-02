@@ -138,15 +138,15 @@ export function ResultReport({ attemptId, staffBase }: { attemptId: string; staf
 
       {r.partial ? (
         <section className="rounded-2xl bg-navy p-5 text-white sm:p-6" aria-label="Result">
-          <p className="text-sm text-[#B9CBE6]">{r.kind === "section" ? "Section test result" : "Unit quiz result"}</p>
-          <p className="font-display text-5xl font-extrabold leading-none sm:text-6xl">{r.percent}%<span className="ml-3 text-lg font-semibold text-[#B9CBE6]">correct</span></p>
+          <p className="text-sm text-[#B5CCE2]">{r.kind === "section" ? "Section test result" : "Unit quiz result"}</p>
+          <p className="font-display text-5xl font-extrabold leading-none sm:text-6xl">{r.percent}%<span className="ml-3 text-lg font-semibold text-[#B5CCE2]">correct</span></p>
           <p className={`mt-3 inline-block rounded-md px-3 py-1 text-sm font-bold ${r.passed ? "bg-[#1E8E5A] text-white" : "bg-accent text-navy"}`}>{r.passed ? "Passed" : "Not passed yet"} · pass mark {r.passScore}%</p>
-          <p className="mt-3 text-xs leading-relaxed text-[#DCE7F7]">This covers only part of the material, so it is reported as a percentage and does not change your EPTA score estimate or level.</p>
+          <p className="mt-3 text-xs leading-relaxed text-[#D5E3F0]">This covers only part of the material, so it is reported as a percentage and does not change your EPTA score estimate or level.</p>
         </section>
       ) : (
       <section className="grid gap-5 rounded-2xl bg-navy p-5 text-white sm:p-6 md:grid-cols-[auto_1fr] md:items-center md:gap-8">
         <div>
-          <p className="text-sm text-[#B9CBE6]">Estimated EPTA score</p>
+          <p className="text-sm text-[#B5CCE2]">Estimated EPTA score</p>
           <p className="font-display text-5xl font-extrabold leading-none sm:text-6xl">{r.scoreEst}</p>
           {r.previous && <p className={`mt-2 text-sm font-semibold ${r.scoreEst - r.previous.scoreEst >= 0 ? "text-[#8FE0B0]" : "text-[#FFB4AB]"}`}>{fmtDelta(r.scoreEst - r.previous.scoreEst)} from {r.previous.name} ({r.previous.scoreEst})</p>}
           {target && <p className="mt-1 text-sm font-semibold text-accent">{r.scoreEst >= target ? `Target ${target} reached` : `${target - r.scoreEst} points below the ${target} target`}</p>}
@@ -156,9 +156,9 @@ export function ResultReport({ attemptId, staffBase }: { attemptId: string; staf
             <div className="absolute h-2.5 rounded-full bg-[#5B9BEA]" style={{ width: `${pctOf(r.scoreEst)}%` }} />
             {target && <><div className="absolute -top-2 h-6 w-0.5 bg-accent" style={{ left: `${pctOf(target)}%` }} /><span className="absolute -top-6 -translate-x-1/2 text-[11px] font-semibold text-accent" style={{ left: `${pctOf(target)}%` }}>Target {target}</span></>}
           </div>
-          <div className="mt-1.5 flex justify-between text-xs text-[#B9CBE6]"><span>310</span><span>677</span></div>
-          <p className="mt-3 text-xs leading-relaxed text-[#DCE7F7]">An estimate from a simulation test, not an official score. Official scores only come from official EPTA tests run by an official organizer.</p>
-          {r.scoring && <p className={`mt-2 inline-block rounded-md px-2 py-1 text-[11px] font-semibold ${r.scoring.basis === "verified" ? "bg-white/15 text-[#DCE7F7]" : "bg-accent text-navy"}`}>{r.scoring.basis === "verified" ? `Scored with a verified conversion${r.scoring.name ? `: ${r.scoring.name}` : ""}` : "Provisional conversion: treat this score as a rough estimate"}</p>}
+          <div className="mt-1.5 flex justify-between text-xs text-[#B5CCE2]"><span>310</span><span>677</span></div>
+          <p className="mt-3 text-xs leading-relaxed text-[#D5E3F0]">An estimate from a simulation test, not an official score. Official scores only come from official EPTA tests run by an official organizer.</p>
+          {r.scoring && <p className={`mt-2 inline-block rounded-md px-2 py-1 text-[11px] font-semibold ${r.scoring.basis === "verified" ? "bg-white/15 text-[#D5E3F0]" : "bg-accent text-navy"}`}>{r.scoring.basis === "verified" ? `Scored with a verified conversion${r.scoring.name ? `: ${r.scoring.name}` : ""}` : "Provisional conversion: treat this score as a rough estimate"}</p>}
         </div>
       </section>
       )}

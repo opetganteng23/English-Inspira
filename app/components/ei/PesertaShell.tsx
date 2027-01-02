@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 import { usePathname, useRouter } from "next/navigation";
 import type { ProgramJson } from "@/lib/program";
 import { askConfirm } from "@/components/Feedback";
+import { JedaGerak } from "@/components/tiga/Tiga";
 import { Notifikasi } from "./Notifikasi";
 import { AksesBerakhir } from "./Akses";
 import { Gagal, Memuat } from "./ui";
@@ -68,14 +69,15 @@ export function PesertaShell({ ended, preview, children }: { ended: boolean; pre
               {MENU.map((m) => <li key={m.href}><Link href={m.href} aria-current={aktif === m.href ? "page" : undefined} className={`flex min-h-[48px] items-center justify-center rounded-xl px-3 text-[15px] font-semibold md:justify-start ${aktif === m.href ? "bg-ei-blue text-white" : "text-ei-navy hover:bg-ei-track"}`}>{m.label}</Link></li>)}
             </ul>
           </nav>
-          <div className="mt-auto hidden items-center justify-between gap-2 px-4 py-4 md:flex"><button type="button" onClick={keluar} className="min-h-[44px] rounded-lg px-3 text-[15px] font-semibold text-ei-muted hover:bg-ei-track hover:text-ei-navy">Keluar</button><Notifikasi atas /></div>
+          <div className="mt-auto hidden px-4 pt-4 md:block"><JedaGerak teks={["Jeda animasi", "Putar animasi"]} className="text-ei-muted hover:bg-ei-track hover:text-ei-navy" /></div>
+          <div className="hidden items-center justify-between gap-2 px-4 pb-4 md:flex"><button type="button" onClick={keluar} className="min-h-[44px] rounded-lg px-3 text-[15px] font-semibold text-ei-muted hover:bg-ei-track hover:text-ei-navy">Keluar</button><Notifikasi atas /></div>
         </aside>
         <main id="isi" className="min-w-0 flex-1">
           {preview && <p className="bg-ei-cream px-5 py-2 text-[15px] text-ei-navy">Anda melihat halaman peserta sebagai admin. <Link href="/admin" className="font-semibold underline">Kembali ke admin</Link></p>}
-          <div className="mx-auto flex w-full max-w-[1060px] flex-col gap-8 px-4 py-7 sm:px-9 sm:py-9">
+          <div className="ei-masuk mx-auto flex w-full max-w-[1060px] flex-col gap-8 px-4 py-7 sm:px-9 sm:py-9">
             {ended && TERTUTUP.some((t) => di(path, t)) ? (program ? <AksesBerakhir /> : error ? <Gagal teks={error} ulang={reload} /> : <Memuat />) : children}
           </div>
-          <div className="px-4 pb-8 md:hidden"><button type="button" onClick={keluar} className="ei-link">Keluar dari akun</button></div>
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 pb-8 md:hidden"><button type="button" onClick={keluar} className="ei-link">Keluar dari akun</button><JedaGerak teks={["Jeda animasi", "Putar animasi"]} className="text-ei-muted" /></div>
         </main>
       </div>
     </ProgramCtx.Provider>

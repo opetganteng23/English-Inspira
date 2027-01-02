@@ -7,6 +7,7 @@ import { api } from "@/lib/client";
 import { PESAN } from "@/lib/pesan";
 import { roleHome } from "@/lib/role-home";
 import { Captcha, type CaptchaValue } from "@/components/Captcha";
+import { JedaGerak } from "@/components/tiga/Tiga";
 import { Field, Judul, Mountain, PasswordField, Salah } from "./ui";
 
 // L-01 Masuk, L-02 Buat akun, L-03 Atur ulang kata sandi (buku handoff 5.1-5.3). Masuk admin tetap di components/OtpAuth.
@@ -21,15 +22,16 @@ const ULANG = 60;
 export function AuthShell({ children }: { children: React.ReactNode }) {
   return (
     <div lang="id" className="flex min-h-dvh flex-col bg-white lg:flex-row">
-      <aside className="relative shrink-0 overflow-hidden bg-[#193a80] text-white lg:w-1/2">
-        <Mountain className="absolute inset-x-0 bottom-0 hidden h-[62%] w-full lg:block" />
+      <aside className="relative shrink-0 on-dark panggung-hero overflow-hidden text-white lg:w-1/2">
+        <Mountain className="absolute inset-x-0 bottom-0 hidden h-[68%] w-full lg:block" />
         <div className="relative flex flex-col gap-3 px-5 pt-5 sm:px-9 lg:gap-9 lg:py-9">
           <Link href="/" className="self-start text-lg font-bold">English Inspira AI</Link>
           <p className="max-w-[24ch] font-display text-[22px] font-bold leading-[1.25] lg:max-w-[16ch] lg:text-[40px] lg:leading-[1.2]">Setiap langkah mendekatkan Anda ke target.</p>
         </div>
-        <Mountain className="-mt-2 h-[150px] w-full lg:hidden" />
+        <Mountain className="-mt-2 h-[190px] w-full lg:hidden" />
+        <JedaGerak teks={["Jeda animasi", "Putar animasi"]} className="!absolute right-2 top-2 z-10 text-white hover:bg-white/15 lg:bottom-3 lg:left-5 lg:right-auto lg:top-auto" />
       </aside>
-      <main className="flex flex-1 items-start justify-center px-5 py-8 sm:px-9 lg:items-center lg:py-10"><div className="flex w-full max-w-[440px] flex-col gap-5">{children}</div></main>
+      <main className="flex flex-1 items-start justify-center px-5 py-8 sm:px-9 lg:items-center lg:py-10"><div className="ei-masuk flex w-full max-w-[440px] flex-col gap-5">{children}</div></main>
     </div>
   );
 }

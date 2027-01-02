@@ -45,7 +45,7 @@ function Kelengkapan({ me, sampai }: { me: Me; sampai: string | null }) {
   const n = isi.filter(([, x]) => x).length, kurang = isi.filter(([, x]) => !x).map(([k]) => k);
   return (
     <section className="on-dark flex flex-col gap-5 rounded-3xl bg-ei-navy p-6 text-white lg:flex-row lg:items-center lg:gap-8">
-      <div className="flex min-w-0 flex-1 flex-col gap-2"><p className="font-display text-lg font-bold">Profil {n} dari 6 terisi</p><div aria-hidden className="h-2.5 overflow-hidden rounded-full bg-[#3a588f]"><div className="h-full rounded-full bg-ei-gold" style={{ width: `${(n / 6) * 100}%` }} /></div><p className="text-[15px] text-ei-on-navy">{kurang.length ? `Belum diisi: ${kurang.join(", ")}` : "Semua data sudah lengkap."}</p></div>
+      <div className="flex min-w-0 flex-1 flex-col gap-2"><p className="font-display text-lg font-bold">Profil {n} dari 6 terisi</p><div aria-hidden className="h-2.5 overflow-hidden rounded-full bg-[#37608c]"><div className="h-full rounded-full bg-ei-gold" style={{ width: `${(n / 6) * 100}%` }} /></div><p className="text-[15px] text-ei-on-navy">{kurang.length ? `Belum diisi: ${kurang.join(", ")}` : "Semua data sudah lengkap."}</p></div>
       <dl className="grid gap-4 sm:grid-cols-3">{[["Institusi", me.institution?.name ?? "Belum terhubung"], ["Level", me.level ? namaLevel(me.level.name) : "Setelah tes awal"], ["Akses sampai", sampai ? tglId(sampai) : "Tanpa batas"]].map(([k, v]) => <div key={k}><dt className="text-[15px] text-ei-on-navy">{k}</dt><dd className="font-semibold">{v}</dd></div>)}</dl>
     </section>
   );

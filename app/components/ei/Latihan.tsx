@@ -32,7 +32,7 @@ export function Tangga({ plan }: { plan: PlanView }) {
       <ol className="flex items-end gap-2">
         {plan.sessions.map((s) => (
           <li key={s.day} className="flex min-w-0 flex-1 flex-col items-center gap-2">
-            <span aria-hidden style={{ height: 38 + s.day * 14 }} className={`w-full rounded-xl border-2 ${s.done ? "border-ei-gold bg-ei-gold" : s.day === next ? "border-ei-gold" : "border-[#7f95c4]"}`} />
+            <span aria-hidden style={{ height: 38 + s.day * 14 }} className={`w-full rounded-xl border-2 ${s.done ? "border-ei-gold bg-ei-gold" : s.day === next ? "border-ei-gold" : "border-[#7a9cc4]"}`} />
             <span className={`text-[15px] ${s.day === next ? "font-bold text-ei-gold-light" : ""}`}><span aria-hidden>{HARI6[s.day]}</span><span className="sr-only">{HARI6_LENGKAP[s.day]}, {s.name}, {s.done ? "selesai" : "belum"}</span></span>
           </li>
         ))}
@@ -48,7 +48,7 @@ export function HalamanLatihan({ p }: { p: ProgramJson }) {
   const { busy, err, mulai } = useMulai();
   if (belum) return (
     <>
-      <Judul t="Latihan" s="Satu sesi pendek setiap hari, dari topik yang paling Anda butuhkan." />
+      <Judul model="bohlam" t="Latihan" s="Satu sesi pendek setiap hari, dari topik yang paling Anda butuhkan." />
       <Hero tag={p.status === "review" ? "Sambil menunggu hasil" : "Sebelum hasil keluar"} title="Coba satu soal dari tiap bagian" text="Latihan yang disusun khusus untuk Anda terbuka setelah hasil tes awal keluar. Sementara itu, kenali dulu bentuk soalnya.">
         <Actions><Link href="/contoh-soal" className="ei-btn-gold">Mulai 3 contoh soal</Link></Actions>
       </Hero>
@@ -63,7 +63,7 @@ export function HalamanLatihan({ p }: { p: ProgramJson }) {
   const tab = sec ?? p.result?.weakest ?? "structure";
   return (
     <>
-      <Judul t="Latihan" s="Satu sesi pendek setiap hari, dari topik yang paling Anda butuhkan." />
+      <Judul model="bohlam" t="Latihan" s="Satu sesi pendek setiap hari, dari topik yang paling Anda butuhkan." />
       {plan && <Hero side={<Tangga plan={plan} />} tag={next ? undefined : "Enam sesi selesai"} title={next ? next.name : "Rencana minggu ini selesai"} text={next ? `Sesi ${HARI6_LENGKAP[next.day]}, sekitar ${next.minutes} menit, dengan petunjuk dan pembahasan.` : "Kerja bagus. Ukur kesiapan Anda dengan simulasi, atau pilih topik lain di bawah."}>
         <Actions>
           {p.savedSession ? <><Link href={`/latihan/${p.savedSession.id}`} className="ei-btn-gold">Lanjutkan sesi tersimpan</Link>{next && <button className="ei-btn-dark" disabled={!!busy} onClick={() => mulai("plan", { kind: "plan" })}>Mulai sesi baru</button>}</>

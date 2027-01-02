@@ -23,7 +23,7 @@ export const metadata: Metadata = {
   title: "English Inspira AI | EPTA: English Proficiency Test & Analytics",
   description: "EPTA (English Proficiency Test & Analytics): simulation tests, AI analysis, and an AI Counselor.",
 };
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#0A2257" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#0B2F55" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

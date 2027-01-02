@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { CountUp } from "./LandingFx";
 
 const ANSWER = "You are about 53 points short. The fastest gains are in Structure: 5 of your 7 mistakes were subject-verb agreement. Practice 20 questions a day, then retest in 2 weeks.";
-const SECTIONS: [string, number, string, string][] = [["Listening", 49, "bg-navy-700", "text-[#B9CBE6]"], ["Structure", 51, "bg-[#5C4310]", "text-[#F6DFA8]"], ["Reading", 49, "bg-navy-700", "text-[#B9CBE6]"]];
+const SECTIONS: [string, number, string, string][] = [["Listening", 49, "bg-navy-700", "text-[#B5CCE2]"], ["Structure", 51, "bg-[#5C4310]", "text-[#F6DFA8]"], ["Reading", 49, "bg-navy-700", "text-[#B5CCE2]"]];
 const pctScore = (v: number) => ((v - 310) / (677 - 310)) * 100;
 const pctSec = (v: number) => ((v - 31) / (68 - 31)) * 100;
 
@@ -34,17 +34,17 @@ export function HeroExample() {
     <div className="fx-float w-full max-w-[520px] shrink-0">
       <div key={run} className="group flex w-full flex-col gap-4 rounded-[20px] bg-navy p-6 text-white shadow-[0_30px_60px_-30px_rgba(15,47,94,0.55)] ring-1 ring-white/10 transition-transform duration-300 hover:scale-[1.015]" aria-label="Example result and counseling">
         <div className="flex items-center justify-between gap-3">
-          <span className="text-[13px] font-semibold tracking-wider text-[#B9CBE6]">EXAMPLE RESULT &amp; COUNSELING</span>
-          <span className="fx-ring shrink-0 whitespace-nowrap rounded-full bg-[#1B4585] px-2.5 py-1 text-xs text-[#DCE7F7]">Target 550</span>
+          <span className="text-[13px] font-semibold tracking-wider text-[#B5CCE2]">EXAMPLE RESULT &amp; COUNSELING</span>
+          <span className="fx-ring shrink-0 whitespace-nowrap rounded-full bg-[#1B4585] px-2.5 py-1 text-xs text-[#D5E3F0]">Target 550</span>
         </div>
         <div className="flex items-end gap-3.5">
           <span className="font-display text-[56px] font-extrabold leading-none tabular-nums"><CountUp to={497} /></span>
-          <span className="pb-1.5 text-sm text-[#B9CBE6]">Estimated EPTA score · scale 310-677</span>
+          <span className="pb-1.5 text-sm text-[#B5CCE2]">Estimated EPTA score · scale 310-677</span>
         </div>
 
         <div className="relative pb-5" aria-hidden>
           <div className="h-2 overflow-hidden rounded-full bg-navy-700">
-            <div className="fx-fill h-2 rounded-full bg-gradient-to-r from-[#5B9BEA] to-[#8EC0FF]" style={{ "--w": `${pctScore(497)}%` } as React.CSSProperties} />
+            <div className="fx-fill h-2 rounded-full bg-gradient-to-r from-[#5B9BEA] to-[#93C5F0]" style={{ "--w": `${pctScore(497)}%` } as React.CSSProperties} />
           </div>
           <span className="fx-pop absolute -top-1 h-4 w-0.5 bg-accent" style={{ left: `${pctScore(550)}%`, "--d": "1300ms" } as React.CSSProperties} />
           <span className="fx-pop absolute top-4 -translate-x-1/2 text-[11px] font-semibold text-accent" style={{ left: `${pctScore(550)}%`, "--d": "1400ms" } as React.CSSProperties}>550</span>

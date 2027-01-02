@@ -16,7 +16,7 @@ export function PesanPeserta({ masuk }: { masuk: boolean }) {
   const { data } = useApi<{ tickets: { id: string; number: number; categoryKey: string; status: string; preview: string; unread: boolean }[] }>(masuk ? "/api/support" : null);
   return (
     <div className="flex flex-col gap-8">
-      <Judul t="Tanya admin" s={masuk ? "Balasan masuk ke halaman ini dan ke email Anda." : "Kami membalas lewat email, lengkap dengan tautan untuk melihat pesan Anda."} />
+      <Judul model="percakapan" t="Tanya admin" s={masuk ? "Balasan masuk ke halaman ini dan ke email Anda." : "Kami membalas lewat email, lengkap dengan tautan untuk melihat pesan Anda."} />
       <section className="ei-card"><FormAdmin masuk={masuk} kategori={masuk ? "other" : "account"} /></section>
       {!!data?.tickets.length && <section><h2 className="ei-h2 mb-1">Pesan saya</h2><ul>{data.tickets.map((t) => <Baris key={t.id} judul={`${kategori(t.categoryKey)}, nomor ${t.number}`} teks={t.preview} status={t.unread ? "Ada balasan baru" : STATUS[t.status]} href={`/support/${t.id}`} />)}</ul></section>}
     </div>

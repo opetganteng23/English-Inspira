@@ -20,7 +20,7 @@ export function Dialog({ judul, children, aksi, onTutup }: { judul: string; chil
     if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
   };
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-[rgba(10,34,87,0.55)] sm:items-center sm:p-4" onKeyDown={tab}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-[rgba(11,47,85,0.55)] sm:items-center sm:p-4" onKeyDown={tab}>
       <div ref={box} role="dialog" aria-modal="true" aria-label={judul} className="flex max-h-[90dvh] w-full max-w-[520px] flex-col gap-4 overflow-y-auto rounded-t-3xl bg-white p-6 text-ei-navy sm:rounded-3xl sm:p-7">
         <h2 className="ei-h2">{judul}</h2><div>{children}</div><div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">{aksi}</div>
       </div>

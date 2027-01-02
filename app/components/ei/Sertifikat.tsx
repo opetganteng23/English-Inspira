@@ -70,7 +70,7 @@ function BelumTerbit({ p }: { p: ProgramJson | null }) {
   const l: [string, string][] = [[p?.official.needsTarget ? "Capai target di simulasi" : "Selesaikan satu simulasi", "Terbuka setelah 6 sesi latihan selesai"], ["Kerjakan tes resmi", "Minta jadwalnya di halaman Tes resmi"], ["Unduh dan bagikan", "PDF, LinkedIn, WhatsApp, atau tautan"]];
   return (
     <>
-      <Judul t="Sertifikat" s="Nanti sertifikat Anda tersimpan di halaman ini." />
+      <Judul model="medali" t="Sertifikat" s="Nanti sertifikat Anda tersimpan di halaman ini." />
       <Hero at={p ? p.stage - 1 : 0} tag="Belum terbit" title="Sertifikat terbit bersama skor resmi" text="Tes awal dan simulasi hanya memberi perkiraan skor, jadi belum menghasilkan sertifikat."><Actions><Link href="/itp" className="ei-btn-gold">Lihat syarat tes resmi</Link></Actions></Hero>
       <section><h2 className="ei-h2 mb-3">Cara mendapatkannya</h2><ol className="grid gap-4 sm:grid-cols-3">{l.map(([a, b], i) => <li key={a} aria-current={i === kini ? "step" : undefined}><span aria-hidden className={`mb-2.5 block h-1.5 ${i < kini ? "bg-ei-blue" : i === kini ? "bg-ei-gold" : "bg-ei-track"}`} /><b className="block font-semibold">{a}{i < kini ? " ✓" : ""}</b><span className="ei-small">{b}</span></li>)}</ol></section>
     </>
@@ -87,7 +87,7 @@ export function HalamanSertifikat() {
   if (!c) return <>{kepala}<BelumTerbit p={p} /></>;
   return (
     <>
-      {kepala}<Judul t="Sertifikat" s="Bukti skor resmi EPTA Anda. Tersimpan di sini dan bisa diunduh kapan saja." />
+      {kepala}<Judul model="medali" t="Sertifikat" s="Bukti skor resmi EPTA Anda. Tersimpan di sini dan bisa diunduh kapan saja." />
       {resmi.length > 1 && <div role="group" aria-label="Pilih sertifikat" className="flex flex-wrap gap-2">{resmi.map((x, n) => <button key={x.id} type="button" aria-pressed={n === i} className="ei-seg" onClick={() => setI(n)}>{tglId(x.data.testDate ?? x.issuedAt)}, skor {x.data.scores?.total}</button>)}</div>}
       <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.08fr)]">
         <div className="flex flex-col items-start gap-4"><div className="w-full"><KartuSertifikat c={c} /></div>
