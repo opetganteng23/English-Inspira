@@ -19,7 +19,7 @@ export default function Coaching() {
   const [err, setErr] = useState(""), [busy, setBusy] = useState("");
   const run = async (key: string, fn: () => Promise<unknown>) => { setBusy(key); setErr(""); try { await fn(); await reload(); } catch (e) { setErr((e as Error).message); } finally { setBusy(""); } };
 
-  const kepala = <><Link href="/counselor" className="ei-link self-start">Kembali ke AI Counselor</Link><Judul t="Jadwal coach" s="Bahas hasil Anda langsung bersama coach dari institusi Anda." /></>;
+  const kepala = <><Link href="/counselor" className="ei-link self-start">Kembali ke AI Counselor</Link><Judul model="percakapan" t="Jadwal coach" s="Bahas hasil Anda langsung bersama coach dari institusi Anda." /></>;
   if (loading && !data) return <Memuat />;
   if (!data) return <>{kepala}<Gagal teks={error} ulang={reload} /></>;
   const nanti = data.bookings.filter((b) => b.status === "booked"), lalu = data.bookings.filter((b) => b.status !== "booked" && b.status !== "cancelled"), q = data.quota;

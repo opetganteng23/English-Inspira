@@ -48,7 +48,7 @@ export function HalamanLatihan({ p }: { p: ProgramJson }) {
   const { busy, err, mulai } = useMulai();
   if (belum) return (
     <>
-      <Judul t="Latihan" s="Satu sesi pendek setiap hari, dari topik yang paling Anda butuhkan." />
+      <Judul model="bohlam" t="Latihan" s="Satu sesi pendek setiap hari, dari topik yang paling Anda butuhkan." />
       <Hero tag={p.status === "review" ? "Sambil menunggu hasil" : "Sebelum hasil keluar"} title="Coba satu soal dari tiap bagian" text="Latihan yang disusun khusus untuk Anda terbuka setelah hasil tes awal keluar. Sementara itu, kenali dulu bentuk soalnya.">
         <Actions><Link href="/contoh-soal" className="ei-btn-gold">Mulai 3 contoh soal</Link></Actions>
       </Hero>
@@ -63,7 +63,7 @@ export function HalamanLatihan({ p }: { p: ProgramJson }) {
   const tab = sec ?? p.result?.weakest ?? "structure";
   return (
     <>
-      <Judul t="Latihan" s="Satu sesi pendek setiap hari, dari topik yang paling Anda butuhkan." />
+      <Judul model="bohlam" t="Latihan" s="Satu sesi pendek setiap hari, dari topik yang paling Anda butuhkan." />
       {plan && <Hero side={<Tangga plan={plan} />} tag={next ? undefined : "Enam sesi selesai"} title={next ? next.name : "Rencana minggu ini selesai"} text={next ? `Sesi ${HARI6_LENGKAP[next.day]}, sekitar ${next.minutes} menit, dengan petunjuk dan pembahasan.` : "Kerja bagus. Ukur kesiapan Anda dengan simulasi, atau pilih topik lain di bawah."}>
         <Actions>
           {p.savedSession ? <><Link href={`/latihan/${p.savedSession.id}`} className="ei-btn-gold">Lanjutkan sesi tersimpan</Link>{next && <button className="ei-btn-dark" disabled={!!busy} onClick={() => mulai("plan", { kind: "plan" })}>Mulai sesi baru</button>}</>

@@ -31,7 +31,7 @@ export default function Kursus() {
   return (
     <>
       <Link href="/latihan" className="ei-link self-start">Kembali ke Latihan</Link>
-      <Judul t="Kursus" s="Pilih kursus untuk level Anda. Unit selesai setelah materinya dibaca dan kuisnya lulus." />
+      <Judul model="buku" t="Kursus" s="Pilih kursus untuk level Anda. Unit selesai setelah materinya dibaca dan kuisnya lulus." />
       {error && <Gagal teks={error} ulang={reload} />}
       {data?.preview && <p role="note" className="ei-cream !py-4"><b>Mode pratinjau.</b> Anda melihat kursus semua level tanpa syarat. Peserta hanya melihat kursus untuk levelnya.</p>}
       {data?.needsPlacement && <section className="ei-cream flex flex-col items-start gap-3"><p>Kursus terbuka setelah hasil tes awal Anda keluar.</p><Link href="/tests" className="ei-btn-line">Buka Tes saya</Link></section>}

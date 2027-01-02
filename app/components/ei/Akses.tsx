@@ -23,7 +23,7 @@ export function AksesBerakhir() {
   if (!p) return <Memuat />;
   return (
     <>
-      <Judul t="Akses Anda" />
+      <Judul model="toga" t="Akses Anda" />
       <Hero at={Math.max(0, p.stage - 1)} tag="Berakhir" title="Akses Anda sudah berakhir"
         text={m.asked ? `Permintaan perpanjangan sudah dikirim ke ${m.inst}. Kabarnya akan masuk ke email Anda.` : `Akses dari ${m.inst} berakhir${p.access.endsAt ? ` pada ${tglId(p.access.endsAt)}` : ""}. Minta perpanjangan untuk melanjutkan belajar.`}>
         {m.asked ? <p role="status" className="font-semibold text-ei-gold-light">Permintaan terkirim ✓</p> : <Actions><button className="ei-btn-gold" onClick={m.minta} disabled={m.busy}>{m.busy ? "Mengirim…" : "Minta perpanjangan"}</button></Actions>}
@@ -50,7 +50,7 @@ export function AksesAktif() {
   const akhir = p.access.endsAt;
   return (
     <>
-      <Judul t="Akses Anda" s={`Akses Anda diberikan oleh ${m.inst}.`} />
+      <Judul model="toga" t="Akses Anda" s={`Akses Anda diberikan oleh ${m.inst}.`} />
       <Hero at={Math.max(0, p.stage - 1)} tag="Aktif" title={akhir ? `Aktif sampai ${tglId(akhir)}` : "Akses Anda aktif tanpa batas tanggal"} text={akhir ? `${teksSisa(sisaHari(akhir)).replace(/^./, (c) => c.toUpperCase())}. ${m.asked ? "Permintaan perpanjangan Anda sudah dikirim. Kabarnya akan masuk ke email Anda." : "Perlu waktu lebih lama? Kirim permintaan perpanjangan dari sini."}` : undefined}>
         {akhir && !m.asked && <Actions><button className="ei-btn-gold" onClick={m.minta} disabled={m.busy}>{m.busy ? "Mengirim…" : "Minta perpanjangan"}</button></Actions>}
       </Hero>

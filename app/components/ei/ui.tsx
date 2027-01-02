@@ -2,13 +2,24 @@
 
 import Link from "next/link";
 import { forwardRef, useId, useState } from "react";
+import { Model, type NamaModel } from "@/components/tiga/Tiga";
 
 // Komponen dasar sisi peserta (buku handoff Bab 4). Satu komponen menerima data berbeda; jangan membuat salinan per layar.
 
 /** Gunung sebagai penanda progres (4.6). `at` 0 = kaki gunung, 4 = puncak. Hanya hiasan, posisinya selalu juga ditulis sebagai teks. */
 const TITIK: [number, number][] = [[172, 507], [326, 451], [313, 374], [378, 288], [367, 150]];
 export function Mountain({ at = 0, className = "" }: { at?: number; className?: string }) {
-  const n = Math.max(0, Math.min(4, at)), a = TITIK[Math.floor(n)], b = TITIK[Math.ceil(n)], f = n % 1;
+  const [siap, setSiap] = useState(false), n = Math.max(0, Math.min(4, at));
+  return (
+    <div aria-hidden className={`relative overflow-hidden ${className.includes("absolute") ? "!absolute" : ""} ${className}`}>
+      {/* Gambar datar tampil lebih dulu, dan tetap dipakai bila perangkat tidak mendukung 3D. */}
+      {!siap && <GunungDatar n={n} className="absolute inset-0 h-full w-full" />}
+      <Model model="gunung" at={n} saatSiap={() => setSiap(true)} className={`absolute inset-0 h-full w-full transition-opacity duration-500 ${siap ? "opacity-100" : "opacity-0"}`} />
+    </div>
+  );
+}
+function GunungDatar({ n, className }: { n: number; className: string }) {
+  const a = TITIK[Math.floor(n)], b = TITIK[Math.ceil(n)], f = n % 1;
   const x = a[0] + (b[0] - a[0]) * f, y = a[1] + (b[1] - a[1]) * f;
   return (
     <svg viewBox="0 0 620 620" preserveAspectRatio="xMidYMax meet" aria-hidden className={className}>
@@ -73,7 +84,11 @@ export const PasswordField = forwardRef<HTMLInputElement, FieldProps>(function P
   );
 });
 
-export const Judul = ({ t, s }: { t: React.ReactNode; s?: React.ReactNode }) => <div className="flex flex-col gap-1.5"><h1 className="ei-h1">{t}</h1>{s && <p className="ei-sub">{s}</p>}</div>;
+/** Judul halaman. `model` menaruh pulau 3D kecil di sampingnya. */
+export const Judul = ({ t, s, model }: { t: React.ReactNode; s?: React.ReactNode; model?: NamaModel }) => {
+  const isi = <div className="flex min-w-0 flex-col gap-1.5"><h1 className="ei-h1">{t}</h1>{s && <p className="ei-sub">{s}</p>}</div>;
+  return model ? <div data-hover className="flex items-center justify-between gap-4">{isi}<Model model={model} className="h-[92px] w-[104px] shrink-0 sm:-my-5 sm:h-[150px] sm:w-[190px]" /></div> : isi;
+};
 export const Memuat = ({ teks = "Memuat halaman Anda" }: { teks?: string }) => (
   <div role="status" className="flex flex-col gap-5"><span className="sr-only">{teks}</span><div className="h-10 w-56 animate-pulse rounded-xl bg-ei-pale motion-reduce:animate-none" /><div className="h-64 animate-pulse rounded-3xl bg-ei-pale motion-reduce:animate-none" /><div className="h-28 animate-pulse rounded-3xl bg-ei-pale motion-reduce:animate-none" /></div>
 );

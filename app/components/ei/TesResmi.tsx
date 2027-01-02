@@ -98,7 +98,7 @@ function Selesai({ p }: { p: ProgramJson }) {
 export function HalamanTesResmi({ p }: { p: ProgramJson }) {
   const { reload } = useProgram();
   const o = p.official, [ganti, setGanti] = useState(false), [ulang, setUlang] = useState(false), [err, setErr] = useState("");
-  const kepala = <><Balik href="/tests">Tes saya</Balik><Judul t="Tes resmi EPTA" s="Langkah terakhir, dengan skor resmi dan sertifikat." /></>;
+  const kepala = <><Balik href="/tests">Tes saya</Balik><Judul model="kalender" t="Tes resmi EPTA" s="Langkah terakhir, dengan skor resmi dan sertifikat." /></>;
   const t = p.target, last = o.lastSim;
   async function batal() {
     if (!(await askConfirm("Anda bisa mengirim permintaan baru kapan saja.", { title: "Batalkan permintaan jadwal?", confirmLabel: "Batalkan permintaan", cancelLabel: "Kembali", danger: false }))) return;

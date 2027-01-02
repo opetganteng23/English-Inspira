@@ -5,6 +5,8 @@ import { Reveal, HeaderShell } from "./LandingFx";
 import { DesktopNav, MobileMenu } from "./LandingNav";
 import { HeroExample } from "./HeroExample";
 import { TextMarquee, LogoMarquee } from "./Marquee";
+import { JedaGerak, Kepulauan, Model, type NamaModel } from "./tiga/Tiga";
+import { KartuPulau, MenaraLangkah, TigaBagian } from "./tiga/LandingTiga";
 import { LANDING_DEFAULTS, type LandingSettings } from "@/lib/landing-settings";
 
 // Landing publik (desain "English Inspira Redesign"). Tanpa harga, pendaftaran, atau free trial:
@@ -19,29 +21,29 @@ const Eyebrow = ({ children, className = "text-accent-dark" }: { children: React
 );
 
 const STEPS = [
-  { n: 1, bg: "bg-brand", t: "EPTA placement test", d: "A placement test sets your level. Listening, Structure & Written Expression, and Reading with real section timers." },
-  { n: 2, bg: "bg-brand", t: "Results + AI analysis", d: "Estimated score, score per section, and your error patterns per question type." },
-  { n: 3, bg: "bg-success", t: "Learn and get coached", d: "A study plan built from your results, courses for your level, the AI Counselor, and sessions with a coach." },
-  { n: 4, bg: "bg-accent-dark", t: "Official EPTA registration", d: "When your simulation score reaches your target, register for the official test right here." },
+  { t: "EPTA placement test", d: "A placement test sets your level. Listening, Structure & Written Expression, and Reading with real section timers." },
+  { t: "Results + AI analysis", d: "Estimated score, score per section, and your error patterns per question type." },
+  { t: "Learn and get coached", d: "A study plan built from your results, courses for your level, the AI Counselor, and sessions with a coach." },
+  { t: "Official EPTA registration", d: "Once you have finished a simulation, register for the official test right here." },
 ];
 
-const PHASES = [
-  { no: "01", name: "Discover", tag: "Know where you stand", tool: "Placement test", desc: "An EPTA test gives your starting score per section and per question type." },
-  { no: "02", name: "Learn", tag: "Learn with purpose", tool: "Courses", desc: "Courses, units, and interactive materials matched to your level." },
-  { no: "03", name: "Analyze", tag: "Turn results into insight", tool: "AI analysis", desc: "AI analysis explains your error patterns and the reasons behind your score." },
-  { no: "04", name: "Improve", tag: "Focus on what matters most", tool: "Study plan", desc: "A study plan and coaching sessions focused on the section furthest from your target." },
-  { no: "05", name: "Experience", tag: "Simulate the real test", tool: "Simulation", desc: "A full simulation with section timers, audio played once, and test-room monitoring." },
-  { no: "06", name: "Measure", tag: "Validate readiness", tool: "Progress", desc: "Track your progress per section and see when you are ready for the official test." },
-  { no: "07", name: "Certify", tag: "Achieve your goal", tool: "Official EPTA", desc: "Take the official EPTA test on a scheduled date and receive your certificate." },
+const PHASES: { no: string; model: NamaModel; name: string; tag: string; tool: string; desc: string }[] = [
+  { no: "01", model: "target", name: "Discover", tag: "Know where you stand", tool: "Placement test", desc: "An EPTA test gives your starting score per section and per question type." },
+  { no: "02", model: "buku", name: "Learn", tag: "Learn with purpose", tool: "Courses", desc: "Courses, units, and interactive materials matched to your level." },
+  { no: "03", model: "grafik", name: "Analyze", tag: "Turn results into insight", tool: "AI analysis", desc: "AI analysis explains your error patterns and the reasons behind your score." },
+  { no: "04", model: "bohlam", name: "Improve", tag: "Focus on what matters most", tool: "Study plan", desc: "A study plan and coaching sessions focused on the section furthest from your target." },
+  { no: "05", model: "laptop", name: "Experience", tag: "Simulate the real test", tool: "Simulation", desc: "A full simulation with section timers, audio played once, and test-room monitoring." },
+  { no: "06", model: "pencari", name: "Measure", tag: "Validate readiness", tool: "Progress", desc: "Track your progress per section and see when you are ready for the official test." },
+  { no: "07", model: "medali", name: "Certify", tag: "Achieve your goal", tool: "Official EPTA", desc: "Take the official EPTA test on a scheduled date and receive your certificate." },
 ];
 
-const AUDIENCE = [
-  ["High school students", "Preparing for graduation, scholarships, and further study."],
-  ["University students", "Graduation requirements, master's programs, and scholarships."],
-  ["Professionals", "Recruitment requirements, promotions, and global careers."],
-  ["Government agencies", "Competency development for civil servants and officials."],
-  ["Companies", "Mapping your employees' English proficiency."],
-  ["Campuses & schools", "Measuring and improving the quality of graduates."],
+const AUDIENCE: [string, string, NamaModel][] = [
+  ["High school students", "Preparing for graduation, scholarships, and further study.", "buku"],
+  ["University students", "Graduation requirements, master's programs, and scholarships.", "toga"],
+  ["Professionals", "Recruitment requirements, promotions, and global careers.", "koper"],
+  ["Government agencies", "Competency development for civil servants and officials.", "perisai"],
+  ["Companies", "Mapping your employees' English proficiency.", "gedung"],
+  ["Campuses & schools", "Measuring and improving the quality of graduates.", "globe"],
 ];
 
 const FAQ = [
@@ -52,6 +54,12 @@ const FAQ = [
   ["Is my data safe?", "Your data is used only for your learning and your institution's reports. The AI receives scores and answers without your name or contact details. You can download your data or request deletion from your profile."],
   ["I forgot my password. What should I do?", "Use Forgot password on the sign-in page and we will email you a link to set a new one. You can also sign in with a one-time email code: use the code from the newest email, shown in the email subject and valid for 5 minutes."],
   ["My institution wants to join. How?", "Contact us using the details at the bottom of this page. We will set up your institution, participant seats, and test schedules."],
+];
+
+/** Pulau di hero; tiap label menuju bagian yang menjelaskannya. */
+const PULAU: { label: string; href: string; model: NamaModel }[] = [
+  { label: "Placement test", href: "#sections", model: "laptop" }, { label: "AI analysis", href: "#how", model: "grafik" }, { label: "AI Counselor", href: "#counselor", model: "robot" },
+  { label: "Courses", href: "#journey", model: "buku" }, { label: "Official EPTA", href: "#journey", model: "medali" },
 ];
 
 export function Landing({ email, whatsapp, settings = LANDING_DEFAULTS }: { email?: string; whatsapp?: string; settings?: LandingSettings }) {
@@ -75,22 +83,17 @@ export function Landing({ email, whatsapp, settings = LANDING_DEFAULTS }: { emai
 
       <main>
         {/* Hero (judul, deskripsi, latar, dan contoh hasil dapat diatur admin di Settings) */}
-        <section className={`relative overflow-hidden ${dark ? "bg-navy text-white" : "bg-white"}`}>
+        <section className={`relative overflow-hidden ${dark ? "on-dark panggung-hero text-white" : "bg-gradient-to-b from-white to-[#CFE5F6]"}`}>
           {hero.bgImageId ? (
             <>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={`/api/assets/${hero.bgImageId}`} alt="" className="absolute inset-0 h-full w-full object-cover" />
               <div className="absolute inset-0" style={{ background: dark ? `rgba(11,47,85,${hero.overlay / 100})` : `rgba(255,255,255,${hero.overlay / 100})` }} aria-hidden />
             </>
-          ) : (
-            <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
-              <div className="fx-drift absolute -left-24 -top-24 h-[420px] w-[420px] rounded-full bg-brand/10 blur-3xl" />
-              <div className="fx-drift absolute -bottom-32 right-1/3 h-[360px] w-[360px] rounded-full bg-accent/20 blur-3xl" style={{ animationDelay: "-6s" }} />
-              <div className="fx-drift absolute right-[-80px] top-10 h-[300px] w-[300px] rounded-full bg-brand/10 blur-3xl" style={{ animationDelay: "-10s" }} />
-            </div>
-          )}
-          <div className={`relative mx-auto flex max-w-7xl flex-col items-center gap-12 px-4 py-10 sm:px-6 md:py-14 lg:gap-14 lg:px-10 lg:py-16 ${hero.showExample ? "lg:flex-row" : "lg:py-24"}`}>
-            <div className="flex flex-1 flex-col gap-7">
+          ) : null}
+          <Kepulauan pulau={PULAU} gelap={dark}>
+            <div className="mx-auto flex max-w-7xl px-4 py-10 sm:px-6 md:py-14 lg:min-h-[680px] lg:items-center lg:px-10">
+            <div className="cta flex flex-col gap-7 lg:max-w-[560px]">
               {hero.badge && (
                 <span className={`fx-fade-up inline-flex items-center gap-2 self-start rounded-full px-3.5 py-2 text-[13px] font-semibold ${dark ? "bg-white/15 text-white" : "bg-brand-tint text-brand-dark"}`}>
                   <span className="fx-ring h-2 w-2 rounded-full bg-accent" />{hero.badge}
@@ -99,7 +102,7 @@ export function Landing({ email, whatsapp, settings = LANDING_DEFAULTS }: { emai
               <h1 className={`fx-fade-up font-display text-4xl font-extrabold leading-[1.08] tracking-tight sm:text-5xl lg:text-[58px] ${dark ? "text-white" : "text-navy"}`} style={{ "--d": "120ms" } as React.CSSProperties}>{hero.title}</h1>
               {hero.subtitle && <p className={`fx-fade-up max-w-xl text-lg leading-relaxed sm:text-[19px] ${dark ? "text-[#D5E3F0]" : "text-[#3B4A60]"}`} style={{ "--d": "240ms" } as React.CSSProperties}>{hero.subtitle}</p>}
               <div className="fx-fade-up flex flex-col gap-3 sm:flex-row sm:items-center" style={{ "--d": "360ms" } as React.CSSProperties}>
-                <Link href="/register" className="btn-lift inline-flex h-14 items-center justify-center rounded-xl bg-brand px-7 text-[17px] font-semibold text-white hover:bg-brand-dark">Create account</Link>
+                <Link href="/register" className="btn-lift inline-flex h-14 items-center justify-center rounded-xl bg-[#FF921C] px-7 text-[17px] font-semibold text-[#0A2747] hover:bg-[#FFA63F]">Create account</Link>
                 <Link href="/sign-in" className={`btn-lift inline-flex h-14 items-center justify-center rounded-xl border-[1.5px] px-7 text-[17px] font-semibold hover:border-brand ${dark ? "border-white/50 bg-white/10 text-white" : "border-line-strong bg-white text-navy"}`}>Sign in</Link>
                 <a href="#institutions" className={`btn-lift inline-flex h-14 items-center justify-center rounded-xl border-[1.5px] px-7 text-[17px] font-semibold hover:border-brand ${dark ? "border-white/50 bg-white/10 text-white" : "border-line-strong bg-white text-navy"}`}>For institutions</a>
               </div>
@@ -107,8 +110,9 @@ export function Landing({ email, whatsapp, settings = LANDING_DEFAULTS }: { emai
                 <span>Register with your institution code</span><span className="opacity-40" aria-hidden>|</span><span>Password or email code</span><span className="opacity-40" aria-hidden>|</span><span>Official EPTA registration</span>
               </div>
             </div>
-            {hero.showExample && <HeroExample />}
-          </div>
+            </div>
+          </Kepulauan>
+          <JedaGerak teks={["Pause animation", "Play animation"]} className={`absolute bottom-3 left-3 z-20 lg:left-auto lg:right-3 ${dark ? "bg-navy/60 text-white hover:bg-navy" : "bg-white/80 text-navy hover:bg-white"}`} />
         </section>
 
         {/* Mitra: logo berjalan (nama dan logo diatur admin di Settings) */}
@@ -123,15 +127,31 @@ export function Landing({ email, whatsapp, settings = LANDING_DEFAULTS }: { emai
             </div>
             <p className="max-w-[460px] leading-relaxed text-[#3B4A60]">Every test result comes with an explanation and concrete steps, then gets measured again so you know whether the approach is working.</p>
           </div>
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {STEPS.map((s, i) => (
-              <Reveal key={s.n} delay={i * 100} className="h-full"><div className="hover-lift group flex h-full flex-col gap-3 rounded-2xl border border-line bg-white p-7">
-                <span className={`flex h-10 w-10 items-center justify-center rounded-full font-semibold text-white transition-transform duration-300 group-hover:scale-110 ${s.bg}`}>{s.n}</span>
-                <span className="text-xl font-semibold text-navy">{s.t}</span>
-                <span className="text-[15px] leading-relaxed text-ink-soft">{s.d}</span>
-              </div></Reveal>
-            ))}
+          <MenaraLangkah steps={STEPS} />
+        </section>
+
+        {/* Contoh hasil (bisa dimatikan admin di Settings) */}
+        {hero.showExample && (
+          <section className="bg-[#DCEBF8]">
+            <div className="mx-auto flex max-w-7xl flex-col items-center gap-10 px-4 py-12 sm:px-6 lg:flex-row lg:gap-16 lg:px-10 lg:py-16">
+              <div data-hover className="flex flex-1 flex-col gap-4">
+                <Eyebrow>EXAMPLE RESULT</Eyebrow>
+                <h2 className="font-display text-3xl font-extrabold leading-tight text-navy sm:text-[42px]">A score you can act on.</h2>
+                <p className="max-w-xl text-[17px] leading-relaxed text-[#3B4A60]">Watch how one result turns into a plan: the score is counted, each section is compared with your target, and the AI Counselor answers what to do next.</p>
+                <Model model="grafik" className="h-[240px] w-full max-w-[460px] self-center lg:h-[300px]" />
+              </div>
+              <HeroExample />
+            </div>
+          </section>
+        )}
+
+        {/* Tiga bagian tes */}
+        <section id="sections" className="mx-auto flex max-w-7xl scroll-mt-20 flex-col gap-10 px-4 py-12 sm:px-6 lg:px-10 lg:py-16">
+          <div className="flex max-w-3xl flex-col gap-4">
+            <Eyebrow>INSIDE THE TEST</Eyebrow>
+            <h2 className="font-display text-3xl font-extrabold leading-tight text-navy sm:text-[42px]">Three sections. One clear picture.</h2>
           </div>
+          <TigaBagian />
         </section>
 
         {/* AI Counselor */}
@@ -145,7 +165,7 @@ export function Landing({ email, whatsapp, settings = LANDING_DEFAULTS }: { emai
                 {["Explains why each section score is what it is", "Builds a plan that fits the time you have", "An action plan you can tick off, with email reminders", "Tells you when you are ready to register for the official test"].map((t) => <li key={t} className="flex gap-3"><Check /><span>{t}</span></li>)}
               </ul>
             </div>
-            <Reveal className="w-full max-w-[560px] shrink-0"><div className="flex w-full flex-col gap-3.5 rounded-[20px] border border-line bg-canvas p-6" aria-label="Example conversation">
+            <Reveal className="w-full max-w-[560px] shrink-0"><Model model="robot" className="mx-auto -mb-4 h-[230px] w-full max-w-[400px] sm:h-[260px]" /><div className="relative flex w-full flex-col gap-3.5 rounded-[20px] border border-line bg-canvas p-6" aria-label="Example conversation">
               <div style={{ "--cd": "450ms" } as React.CSSProperties} className="chat-in flex gap-2.5"><span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[9px] bg-success-tint text-[11px] font-semibold text-success">AI</span><div className="rounded-[4px_14px_14px_14px] bg-white px-3.5 py-3 text-sm leading-relaxed">Your Reading score is 49. The issue is time: the last 4 questions were unanswered because you ran out of time on the third passage.</div></div>
               <div style={{ "--cd": "900ms" } as React.CSSProperties} className="chat-in max-w-[380px] self-end rounded-[14px_4px_14px_14px] bg-brand px-3.5 py-3 text-sm leading-normal text-white">I only have 30 minutes a day.</div>
               <div style={{ "--cd": "1350ms" } as React.CSSProperties} className="chat-in flex gap-2.5"><span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[9px] bg-success-tint text-[11px] font-semibold text-success">AI</span><div className="rounded-[4px_14px_14px_14px] bg-white px-3.5 py-3 text-sm leading-relaxed">That works. 15 minutes of Structure, then 15 minutes on one Reading passage with a timer. Listening twice a week is enough. We will move your next test back by 1 week.</div></div>
@@ -167,7 +187,7 @@ export function Landing({ email, whatsapp, settings = LANDING_DEFAULTS }: { emai
           </div>
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {PHASES.map((p, i) => (
-              <Reveal key={p.no} delay={(i % 4) * 90} className="h-full"><div className="hover-lift flex h-full min-h-[196px] flex-col gap-2.5 rounded-2xl border border-line bg-white p-6">
+              <KartuPulau key={p.no} model={p.model} delay={(i % 4) * 90}>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[13px] font-semibold tracking-wider text-ink-soft">PHASE {p.no}</span>
                   <span className="rounded-full bg-brand-tint px-2.5 py-1 text-xs font-semibold text-brand-dark">{p.tool}</span>
@@ -175,9 +195,10 @@ export function Landing({ email, whatsapp, settings = LANDING_DEFAULTS }: { emai
                 <span className="font-display text-2xl font-extrabold text-navy">{p.name}</span>
                 <span className="text-[15px] font-semibold text-accent-dark">{p.tag}</span>
                 <span className="text-sm leading-relaxed text-ink-soft">{p.desc}</span>
-              </div></Reveal>
+              </KartuPulau>
             ))}
-            <div className="hover-lift flex min-h-[196px] flex-col justify-between gap-4 rounded-2xl bg-navy p-6">
+            <div data-hover className="kartu-3d on-dark panggung flex min-h-[196px] flex-col justify-between gap-4 rounded-2xl p-6">
+              <Model model="piala" className="h-[200px] w-full" />
               <span className="font-display text-[22px] font-extrabold leading-snug text-white">Have a code from your institution?</span>
               <Link href="/register" className="btn-lift inline-flex h-11 items-center self-start rounded-[10px] bg-accent px-4 text-[15px] font-semibold text-navy hover:bg-[#E8B04A]">Create account</Link>
             </div>
@@ -185,7 +206,7 @@ export function Landing({ email, whatsapp, settings = LANDING_DEFAULTS }: { emai
         </section>
 
         {/* Institusi */}
-        <section id="institutions" className="scroll-mt-20 bg-navy text-white">
+        <section id="institutions" className="on-dark panggung scroll-mt-20 text-white">
           <div className="mx-auto flex max-w-7xl flex-col gap-12 px-4 py-12 sm:px-6 lg:flex-row lg:gap-16 lg:px-10 lg:py-16">
             <div className="flex flex-1 flex-col gap-6">
               <Eyebrow className="text-[#F3D68A]">FOR INSTITUTIONS</Eyebrow>
@@ -199,7 +220,8 @@ export function Landing({ email, whatsapp, settings = LANDING_DEFAULTS }: { emai
               </div>
               <p className="text-sm text-[#B5CCE2]">Full EPTA simulation, 140 questions.</p>
             </div>
-            <Reveal className="w-full max-w-[480px] self-center" delay={150}><div className="hover-lift flex w-full flex-col gap-5 rounded-[20px] bg-white p-8 text-ink">
+            <Reveal className="w-full max-w-[480px] self-center" delay={150}><div data-hover className="kartu-3d flex w-full flex-col gap-5 rounded-[20px] bg-white p-8 text-ink">
+              <div className="-mx-8 -mt-8 overflow-hidden rounded-t-[20px] bg-gradient-to-b from-[#BBDCF4] to-[#E4EEF8]"><Model model="gedung" className="h-[220px] w-full" /></div>
               <span className="font-display text-[22px] font-extrabold text-navy">What your institution gets</span>
               <ul className="flex flex-col gap-3.5 text-base">
                 {["Bulk participant invites by email or Excel import", "A dashboard of group results and progress", "PDF and Excel reports per participant and per group", "Coaches and coaching session quotas", "Group schedules for the official EPTA test"].map((t) => <li key={t} className="flex gap-3"><Check color="#0F5596" /><span>{t}</span></li>)}
@@ -216,8 +238,8 @@ export function Landing({ email, whatsapp, settings = LANDING_DEFAULTS }: { emai
             <h2 className="font-display text-3xl font-extrabold leading-tight text-navy sm:text-[42px]">Designed for every learner.</h2>
           </div>
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {AUDIENCE.map(([t, d], i) => (
-              <Reveal key={t} delay={(i % 3) * 90} className="h-full"><div className="hover-lift flex h-full flex-col gap-2 rounded-2xl border border-line bg-white p-6"><span className="text-lg font-semibold text-navy">{t}</span><span className="text-[15px] leading-relaxed text-ink-soft">{d}</span></div></Reveal>
+            {AUDIENCE.map(([t, d, model], i) => (
+              <KartuPulau key={t} model={model} delay={(i % 3) * 90} tinggi="h-[180px]"><span className="text-lg font-semibold text-navy">{t}</span><span className="text-[15px] leading-relaxed text-ink-soft">{d}</span></KartuPulau>
             ))}
           </div>
         </section>
@@ -246,12 +268,13 @@ export function Landing({ email, whatsapp, settings = LANDING_DEFAULTS }: { emai
         </section>
 
         {/* CTA akhir */}
-        <section className="bg-brand">
+        <section data-hover className="on-dark panggung">
           <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-6 px-4 py-10 text-white sm:px-6 lg:flex-row lg:items-center lg:px-10">
             <div className="flex flex-col gap-3">
               <h2 className="font-display text-3xl font-extrabold leading-tight sm:text-[38px]">Learning English should not be guesswork.</h2>
               <p className="text-lg text-[#D5E3F0]">Start by knowing your score today.</p>
             </div>
+            <Model model="roket" className="h-[220px] w-full max-w-[300px] self-center" />
             <div className="flex shrink-0 flex-col gap-3 sm:flex-row">
               <Link href="/register" className="btn-lift inline-flex h-14 items-center justify-center rounded-xl bg-white px-8 text-[17px] font-semibold text-brand hover:bg-brand-tint">Create account</Link>
               <Link href="/sign-in" className="btn-lift inline-flex h-14 items-center justify-center rounded-xl border-[1.5px] border-white/60 px-8 text-[17px] font-semibold text-white hover:bg-white/10">Sign in</Link>

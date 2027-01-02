@@ -15,7 +15,7 @@ export default function Materi() {
   return (
     <>
       <Link href="/latihan" className="ei-link self-start">Kembali ke Latihan</Link>
-      <Judul t="Materi" s="Bacaan dan latihan interaktif untuk menguatkan topik Anda." />
+      <Judul model="buku" t="Materi" s="Bacaan dan latihan interaktif untuk menguatkan topik Anda." />
       {error && <Gagal teks={error} ulang={reload} />}
       {tags.length > 0 && <div role="group" aria-label="Topik" className="flex flex-wrap gap-2">{["", ...tags].map((t) => <button key={t || "semua"} type="button" aria-pressed={tag === t} onClick={() => setTag(t)} className="ei-seg !rounded-full">{t || "Semua"}</button>)}</div>}
       {list.length ? <ul>{list.map((m) => <Baris key={m.id} judul={m.title} teks={`${m.kind === "html" ? "Latihan interaktif" : "Bacaan"}${m.summary ? `. ${m.summary}` : ""}`} status={m.progress?.completed ? (m.kind === "html" && m.progress.score != null ? `Nilai ${m.progress.score}` : "Selesai ✓") : undefined} href={`/materials/${m.slug}`} aksi={m.progress ? "Buka lagi" : "Mulai"} />)}</ul>

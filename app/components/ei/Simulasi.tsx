@@ -17,7 +17,7 @@ function Bedanya({ p }: { p: ProgramJson }) {
 
 export function HalamanSimulasi({ p }: { p: ProgramJson }) {
   const s = p.simulation, t = s.test ?? STANDAR, bar = <BarBagian sections={t.sections} soal={t.questions} menit={t.minutes} />;
-  const kepala = <><Balik href="/tests">Tes saya</Balik><Judul t="Simulasi EPTA" s="Tes penuh untuk mengukur kesiapan Anda sebelum tes resmi." /></>;
+  const kepala = <><Balik href="/tests">Tes saya</Balik><Judul model="target" t="Simulasi EPTA" s="Tes penuh untuk mengukur kesiapan Anda sebelum tes resmi." /></>;
   const mulai = s.attemptId ? `/test-room/${s.attemptId}` : s.test ? `/tests/prepare/${s.test.id}` : null;
   const kosong = s.limited ? "Batas percobaan simulasi Anda sudah tercapai. Hubungi admin lewat Bantuan bila Anda membutuhkannya lagi." : "Belum ada simulasi yang bisa dimulai sekarang. Kami akan menampilkannya di sini begitu penyelenggara membukanya.";
 
