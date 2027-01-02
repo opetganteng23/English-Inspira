@@ -43,7 +43,7 @@ function KartuSkor({ h }: { h: H }) {
       <div>
         <div aria-hidden className="relative pt-7">
           {t && <span className="absolute top-0 whitespace-nowrap text-sm font-semibold" style={{ left: pos(t), transform: `translateX(${t >= 620 ? "-90%" : "-50%"})` }}>Target {teksTarget(t)}</span>}
-          <div className="h-3 overflow-hidden rounded-full bg-[#3a588f]"><div className="h-full rounded-full bg-ei-gold" style={{ width: pos(h.score ?? 310) }} /></div>
+          <div className="h-3 overflow-hidden rounded-full bg-[#37608c]"><div className="h-full rounded-full bg-ei-gold" style={{ width: pos(h.score ?? 310) }} /></div>
           {t && <span className="absolute top-[22px] h-[22px] w-1 rounded bg-white" style={{ left: `calc(${pos(t)} - 2px)` }} />}
         </div>
         <p className="mt-1.5 flex justify-between text-sm text-ei-on-navy" aria-label="Skala skor 310 sampai 677"><span>310</span><span>677</span></p>

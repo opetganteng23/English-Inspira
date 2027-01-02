@@ -32,7 +32,7 @@ export function Tangga({ plan }: { plan: PlanView }) {
       <ol className="flex items-end gap-2">
         {plan.sessions.map((s) => (
           <li key={s.day} className="flex min-w-0 flex-1 flex-col items-center gap-2">
-            <span aria-hidden style={{ height: 38 + s.day * 14 }} className={`w-full rounded-xl border-2 ${s.done ? "border-ei-gold bg-ei-gold" : s.day === next ? "border-ei-gold" : "border-[#7f95c4]"}`} />
+            <span aria-hidden style={{ height: 38 + s.day * 14 }} className={`w-full rounded-xl border-2 ${s.done ? "border-ei-gold bg-ei-gold" : s.day === next ? "border-ei-gold" : "border-[#7a9cc4]"}`} />
             <span className={`text-[15px] ${s.day === next ? "font-bold text-ei-gold-light" : ""}`}><span aria-hidden>{HARI6[s.day]}</span><span className="sr-only">{HARI6_LENGKAP[s.day]}, {s.name}, {s.done ? "selesai" : "belum"}</span></span>
           </li>
         ))}

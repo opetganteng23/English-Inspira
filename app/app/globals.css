@@ -4,23 +4,23 @@
 
 :root {
   /* Token warna sisi peserta: buku handoff Tabel 4.1. Ganti di sini saja; hitung ulang kontras (Tabel 4.2) setiap kali diubah. */
-  --color-navy: #0a2257;
-  --color-blue: #1f4c9c;
+  --color-navy: #0b2f55;
+  --color-blue: #1b5791;
   --color-gold: #e3b04b;
   --color-gold-light: #f0c566;
   --color-cream: #fbf1dc;
-  --color-pale: #eaf0fa;
-  --color-track: #dfe7f4;
-  --color-muted: #43536d;
-  --color-on-navy: #dbe5f6;
-  --color-border: #b9c7de;
-  --color-input: #7489ae;
+  --color-pale: #e8f0f8;
+  --color-track: #dae6f1;
+  --color-muted: #42566c;
+  --color-on-navy: #d5e3f0;
+  --color-border: #b5c8db;
+  --color-input: #6d8aa8;
   --color-danger: #a33a12;
   --color-accent: #f47b3c;
   /* Turunan yang tampak di mockup tetapi tidak bernama di Tabel 4.1. */
   --color-danger-tint: #fce3d6;
-  --color-blue-soft: #dfe7fb;
-  --color-sky: #8fb0ee;
+  --color-blue-soft: #dce8f6;
+  --color-sky: #8db8e4;
 }
 html { -webkit-text-size-adjust: 100%; }
 body {
@@ -30,7 +30,7 @@ img, video, canvas, svg { max-width: 100%; }
 /* Grid satu kolom tidak boleh melebar mengikuti isi (tabel lebar): kolom default minmax(0,1fr); grid-cols-* tetap menimpa. */
 @layer base {
   /* Fokus keyboard selalu terlihat (kontras biru brand pada putih 7,8:1). */
-  :focus-visible { outline: 2px solid #0B4FA6; outline-offset: 2px; border-radius: 6px; }
+  :focus-visible { outline: 2px solid #0F5596; outline-offset: 2px; border-radius: 6px; }
   /* Garis fokus putih hanya di atas latar gelap; di bilah samping yang terang harus tetap biru. */
   .on-dark :focus-visible, .on-dark:focus-visible { outline-color: #FFFFFF; }
   .grid { grid-template-columns: minmax(0, 1fr); }
@@ -134,9 +134,9 @@ img, video, canvas, svg { max-width: 100%; }
 .reveal { opacity: 0; transform: translateY(26px); transition: opacity .7s cubic-bezier(.2,.7,.2,1), transform .7s cubic-bezier(.2,.7,.2,1); transition-delay: var(--d, 0ms); will-change: opacity, transform; }
 .reveal.is-visible { opacity: 1; transform: none; }
 .hover-lift { transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease; }
-.hover-lift:hover { transform: translateY(-6px); box-shadow: 0 20px 36px -20px rgba(10, 34, 87, .4); border-color: #0B4FA6; }
+.hover-lift:hover { transform: translateY(-6px); box-shadow: 0 20px 36px -20px rgba(11, 47, 85, .4); border-color: #0F5596; }
 .btn-lift { transition: transform .2s ease, box-shadow .2s ease, background-color .2s ease, border-color .2s ease; }
-.btn-lift:hover { transform: translateY(-2px); box-shadow: 0 12px 22px -12px rgba(10, 34, 87, .55); }
+.btn-lift:hover { transform: translateY(-2px); box-shadow: 0 12px 22px -12px rgba(11, 47, 85, .55); }
 .btn-lift:active { transform: translateY(0); box-shadow: none; }
 .link-underline { background: linear-gradient(currentColor, currentColor) 0 100% / 0 2px no-repeat; transition: background-size .25s ease, color .2s ease; }
 .link-underline:hover { background-size: 100% 2px; }
@@ -190,7 +190,7 @@ h2.flash { animation: fx-flash .7s ease; }
 .btn:active:not(:disabled), .btn-primary:active:not(:disabled) { transform: scale(.98); }
 .btn, .btn-primary { transition: transform .15s ease, background-color .2s ease, box-shadow .2s ease, border-color .2s ease, opacity .2s ease; }
 details.group > summary { transition: color .2s ease, background-color .2s ease; }
-details.group[open] > summary { color: #0B4FA6; }
+details.group[open] > summary { color: #0F5596; }
 @media (prefers-reduced-motion: reduce) {
   section[data-spy] h2::after { transition: none; }
   h2.flash { animation: none; }
@@ -199,16 +199,16 @@ details.group[open] > summary { color: #0B4FA6; }
 
 /* Panel merek (login, footer publik, 404, pemeliharaan): biru tua bawaan, atau gambar latar dari Settings
    dengan lapisan terang sehingga logo tampil tanpa kartu dan teks berwarna navy. */
-.brand-panel { background-color: #0A2257; color: #fff; }
+.brand-panel { background-color: #0B2F55; color: #fff; }
 html[data-bg-auth] .brand-auth { --bp-img: var(--bg-auth); }
 html[data-bg-page] .brand-page { --bp-img: var(--bg-page); }
 html[data-bg-auth] .brand-auth, html[data-bg-page] .brand-page {
-  color: #0A2257;
+  color: #0B2F55;
   background: linear-gradient(rgba(248, 250, 253, var(--bg-overlay, 0.7)), rgba(248, 250, 253, var(--bg-overlay, 0.7))), var(--bp-img) center / cover no-repeat;
 }
 html[data-bg-auth] .brand-auth .bp-muted, html[data-bg-page] .brand-page .bp-muted { color: #33415C; }
-html[data-bg-auth] .brand-auth .bp-card, html[data-bg-page] .brand-page .bp-card { background: rgba(255, 255, 255, 0.75); color: #0A2257; }
-html[data-bg-page] .brand-page a:hover { color: #0B4FA6; }
+html[data-bg-auth] .brand-auth .bp-card, html[data-bg-page] .brand-page .bp-card { background: rgba(255, 255, 255, 0.75); color: #0B2F55; }
+html[data-bg-page] .brand-page a:hover { color: #0F5596; }
 html[data-bg-auth] .brand-auth .logo-card, html[data-bg-page] .brand-page .logo-card { background: transparent; padding: 0; }
 
 /* Garis loading global (components/BusyBar). */

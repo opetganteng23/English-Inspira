@@ -4,7 +4,7 @@ import { buildBreakdown, partLabel, typeLabel } from "./breakdown";
 
 // Poppins dan palet sama dengan PDF lain (lib/pdf.ts).
 const FONT = (w: string) => path.join(process.cwd(), "public", "fonts", `poppins-${w}.ttf`);
-const NAVY = "#0A2257", BLUE = "#0B4FA6", GRAY = "#4B5A70", LINE = "#DCE3ED";
+const NAVY = "#0B2F55", BLUE = "#0F5596", GRAY = "#4B5A70", LINE = "#DCE3ED";
 const fmt = (d: Date | string) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
 export type ResultPdfData = {
@@ -78,7 +78,7 @@ function build(doc: PDFKit.PDFDocument, d: ResultPdfData) {
 
   // Kotak skor
   doc.roundedRect(X, y, W, 92, 12).fill(NAVY);
-  doc.fillColor("#B9CBE6").font("Regular").fontSize(9).text(d.partial ? "Percent correct" : "Estimated EPTA score", X + 18, y + 14);
+  doc.fillColor("#B5CCE2").font("Regular").fontSize(9).text(d.partial ? "Percent correct" : "Estimated EPTA score", X + 18, y + 14);
   doc.fillColor("#FFFFFF").font("Bold").fontSize(40).text(d.partial ? `${d.partial.percent}%` : String(d.scoreEst ?? "-"), X + 18, y + 28);
   const side: string[] = [];
   if (d.partial) { side.push(`${d.partial.passed ? "Passed" : "Not passed yet"} (pass mark ${d.partial.passScore}%)`); side.push("Covers part of the material: it does not change your EPTA score estimate or level."); }

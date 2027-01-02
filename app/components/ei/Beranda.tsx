@@ -57,7 +57,7 @@ function Mengenal({ p }: { p: ProgramJson }) {
     <section className="ei-hero on-dark grid lg:grid-cols-[minmax(0,1.38fr)_minmax(0,1fr)]">
       <div className="flex flex-col gap-5 p-6 sm:p-9">
         <ol className="!grid !grid-cols-3 gap-2">{langkah.map(([k, l]) => {
-          const isi = <><span aria-hidden className={`block h-1.5 ${o[k] ? "bg-ei-gold" : step === k ? "bg-white" : "bg-[#4a68a5]"}`} /><span className="mt-2.5 block text-[15px] font-semibold">{l}{o[k] === "done" ? " ✓" : o[k] === "skipped" ? " (dilewati)" : ""}</span></>;
+          const isi = <><span aria-hidden className={`block h-1.5 ${o[k] ? "bg-ei-gold" : step === k ? "bg-white" : "bg-[#45709f]"}`} /><span className="mt-2.5 block text-[15px] font-semibold">{l}{o[k] === "done" ? " ✓" : o[k] === "skipped" ? " (dilewati)" : ""}</span></>;
           return <li key={k} aria-current={step === k ? "step" : undefined}>{o[k] ? (k === "sample" ? <Link href="/contoh-soal" className="block min-h-[44px]">{isi}</Link> : <button type="button" className="block min-h-[44px] w-full text-left" onClick={() => setUbah(k)}>{isi}</button>) : <span className="block min-h-[44px]">{isi}</span>}</li>;
         })}</ol>
         {step === "goal" && <><Judul t="Untuk apa Anda belajar?" s="Pilih satu. Bisa diubah kapan saja di Profil." />

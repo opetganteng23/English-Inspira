@@ -21,7 +21,7 @@ const ULANG = 60;
 export function AuthShell({ children }: { children: React.ReactNode }) {
   return (
     <div lang="id" className="flex min-h-dvh flex-col bg-white lg:flex-row">
-      <aside className="relative shrink-0 overflow-hidden bg-[#193a80] text-white lg:w-1/2">
+      <aside className="relative shrink-0 overflow-hidden bg-[#14426f] text-white lg:w-1/2">
         <Mountain className="absolute inset-x-0 bottom-0 hidden h-[62%] w-full lg:block" />
         <div className="relative flex flex-col gap-3 px-5 pt-5 sm:px-9 lg:gap-9 lg:py-9">
           <Link href="/" className="self-start text-lg font-bold">English Inspira AI</Link>

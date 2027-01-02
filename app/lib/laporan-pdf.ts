@@ -6,7 +6,7 @@ import { tglId } from "./tanggal";
 
 // Laporan hasil tes untuk peserta: bahasa Indonesia, isinya sama dengan halaman Hasil tes. Staf memakai lib/result-pdf.
 const FONT = (w: string) => path.join(process.cwd(), "public", "fonts", `poppins-${w}.ttf`);
-const NAVY = "#0a2257", BLUE = "#1f4c9c", GOLD = "#e3b04b", MUTED = "#43536d", TRACK = "#dfe7f4", CREAM = "#fbf1dc";
+const NAVY = "#0b2f55", BLUE = "#1b5791", GOLD = "#e3b04b", MUTED = "#42566c", TRACK = "#dae6f1", CREAM = "#fbf1dc";
 
 export function laporanPdf(h: Hasil, plan?: { name: string; minutes: number }[] | null) {
   return new Promise<Buffer>((resolve, reject) => {

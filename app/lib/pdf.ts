@@ -6,7 +6,7 @@ import { tglId } from "./tanggal";
 // Poppins untuk semua PDF (file sama dengan font aplikasi, disajikan dari public/fonts).
 const FONT = (w: string) => path.join(process.cwd(), "public", "fonts", `poppins-${w}.ttf`);
 
-const NAVY = "#0A2257", BLUE = "#0B4FA6", GRAY = "#4B5A70", LINE = "#DCE3ED";
+const NAVY = "#0B2F55", BLUE = "#0F5596", GRAY = "#4B5A70", LINE = "#DCE3ED";
 const fmt = (d: Date | string) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
 function render(build: (doc: PDFKit.PDFDocument) => void | Promise<void>, opts: PDFKit.PDFDocumentOptions = {}) {

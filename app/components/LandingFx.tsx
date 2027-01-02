@@ -50,5 +50,5 @@ export function HeaderShell({ children, className = "" }: { children: React.Reac
     window.addEventListener("scroll", on, { passive: true });
     return () => window.removeEventListener("scroll", on);
   }, []);
-  return <header className={`${className} ${scrolled ? "shadow-[0_8px_24px_-16px_rgba(10,34,87,0.45)]" : ""}`}>{children}</header>;
+  return <header className={`${className} ${scrolled ? "shadow-[0_8px_24px_-16px_rgba(11,47,85,0.45)]" : ""}`}>{children}</header>;
 }

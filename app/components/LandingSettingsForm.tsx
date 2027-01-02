@@ -83,13 +83,13 @@ export function LandingSettingsForm() {
             <>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={`/api/assets/${v.bgImageId}`} alt="" className="absolute inset-0 h-full w-full object-cover" />
-              <div className="absolute inset-0" style={{ background: dark ? `rgba(10,34,87,${v.overlay / 100})` : `rgba(255,255,255,${v.overlay / 100})` }} />
+              <div className="absolute inset-0" style={{ background: dark ? `rgba(11,47,85,${v.overlay / 100})` : `rgba(255,255,255,${v.overlay / 100})` }} />
             </>
           )}
           <div className="relative flex flex-col gap-2">
             {v.badge && <span className={`self-start rounded-full px-3 py-1 text-xs font-semibold ${dark ? "bg-white/15" : "bg-brand-tint text-brand-dark"}`}>{v.badge}</span>}
             <p className={`font-display text-2xl font-extrabold leading-tight ${dark ? "text-white" : "text-navy"}`}>{v.title}</p>
-            <p className={`text-sm ${dark ? "text-[#DCE7F7]" : "text-ink-soft"}`}>{v.subtitle}</p>
+            <p className={`text-sm ${dark ? "text-[#D5E3F0]" : "text-ink-soft"}`}>{v.subtitle}</p>
           </div>
         </div>
       </fieldset>

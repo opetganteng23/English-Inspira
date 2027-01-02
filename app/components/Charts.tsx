@@ -14,14 +14,14 @@ export function LineChart({ points, target, min = 310, max = 677, label = "Score
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${label}: ${points.map((p) => `${p.label} ${p.value}`).join(", ")}${target ? `, target ${target}` : ""}`} className="h-auto w-full">
       {ticks.map((t) => (<g key={t}><line x1={P.l} x2={W - P.r} y1={y(t)} y2={y(t)} stroke="#DCE3ED" /><text x={P.l - 6} y={y(t) + 4} textAnchor="end" fontSize="11" fill="#4B5A70">{t}</text></g>))}
       {target ? (<g><line x1={P.l} x2={W - P.r} y1={y(target)} y2={y(target)} stroke="#D9A02F" strokeDasharray="5 4" strokeWidth="1.5" /><text x={W - P.r} y={y(target) + (bawah ? 14 : -5)} textAnchor="end" fontSize="11" fontWeight="600" fill="#8A5A00">Target {target}</text></g>) : null}
-      <path d={path} fill="none" stroke="#0B4FA6" strokeWidth="2.5" strokeLinejoin="round" />
-      {points.map((p, i) => (<g key={i}><circle cx={x(i)} cy={y(p.value)} r="5" fill="#0B4FA6" stroke="#fff" strokeWidth="2"><title>{`${p.label}: ${p.value}`}</title></circle><text x={x(i)} y={y(p.value) - 10} textAnchor="middle" fontSize="12" fontWeight="700" fill="#0A2257">{p.value}</text>{(points.length - 1 - i) % tiap === 0 && <text x={x(i)} y={H - 10} textAnchor="middle" fontSize="10.5" fill="#4B5A70">{p.label.length > 14 ? p.label.slice(0, 13).trimEnd() + "…" : p.label}</text>}</g>))}
+      <path d={path} fill="none" stroke="#0F5596" strokeWidth="2.5" strokeLinejoin="round" />
+      {points.map((p, i) => (<g key={i}><circle cx={x(i)} cy={y(p.value)} r="5" fill="#0F5596" stroke="#fff" strokeWidth="2"><title>{`${p.label}: ${p.value}`}</title></circle><text x={x(i)} y={y(p.value) - 10} textAnchor="middle" fontSize="12" fontWeight="700" fill="#0B2F55">{p.value}</text>{(points.length - 1 - i) % tiap === 0 && <text x={x(i)} y={H - 10} textAnchor="middle" fontSize="10.5" fill="#4B5A70">{p.label.length > 14 ? p.label.slice(0, 13).trimEnd() + "…" : p.label}</text>}</g>))}
     </svg>
   );
 }
 
 /** Batang horizontal berlabel. `max` default = nilai terbesar. */
-export function HBars({ rows, max, unit = "", color = "#0B4FA6" }: { rows: { label: string; value: number; sub?: string }[]; max?: number; unit?: string; color?: string }) {
+export function HBars({ rows, max, unit = "", color = "#0F5596" }: { rows: { label: string; value: number; sub?: string }[]; max?: number; unit?: string; color?: string }) {
   const m = max ?? Math.max(1, ...rows.map((r) => r.value));
   if (!rows.length) return <p className="py-6 text-center text-sm text-ink-soft">No data yet.</p>;
   return (
@@ -62,7 +62,7 @@ export function Donut({ parts, centerLabel }: { parts: { label: string; value: n
         <circle cx="70" cy="70" r={R} fill="none" stroke="#EEF2F7" strokeWidth="18" />
         {parts.filter((p) => p.value > 0).map((p) => { const len = (p.value / total) * C; const el = <circle key={p.label} cx="70" cy="70" r={R} fill="none" stroke={p.color} strokeWidth="18" strokeDasharray={`${len} ${C - len}`} strokeDashoffset={-off}><title>{`${p.label}: ${p.value}`}</title></circle>; off += len; return el; })}
       </g>
-      <text x="70" y="68" textAnchor="middle" fontSize="22" fontWeight="800" fill="#0A2257">{total}</text>
+      <text x="70" y="68" textAnchor="middle" fontSize="22" fontWeight="800" fill="#0B2F55">{total}</text>
       <text x="70" y="85" textAnchor="middle" fontSize="10" fill="#4B5A70">{centerLabel ?? "questions"}</text>
     </svg>
   );
@@ -107,7 +107,7 @@ export function SpeedScatter({ points }: { points: { label: string; avgSec: numb
       {[0, 50, 100].map((t) => <g key={t}><line x1={P.l} x2={W - P.r} y1={y(t)} y2={y(t)} stroke="#DCE3ED" /><text x={P.l - 6} y={y(t) + 4} textAnchor="end" fontSize="11" fill="#4B5A70">{t}%</text></g>)}
       <line x1={P.l} x2={W - P.r} y1={y(70)} y2={y(70)} stroke="#9AA8BC" strokeDasharray="4 4" />
       <line x1={x(mid)} x2={x(mid)} y1={P.t} y2={H - P.b} stroke="#9AA8BC" strokeDasharray="4 4" />
-      {points.map((p, i) => <g key={p.label}><circle cx={letak[i].x} cy={letak[i].y} r="10" fill={color[p.kind] ?? "#0B4FA6"} fillOpacity=".9" stroke="#fff" strokeWidth="1.5"><title>{`${p.label}: ${p.avgSec}s average, ${p.accuracy}% correct, ${p.n} questions`}</title></circle><text x={letak[i].x} y={letak[i].y + 3.5} textAnchor="middle" fontSize="10" fontWeight="700" fill="#fff" pointerEvents="none">{i + 1}</text></g>)}
+      {points.map((p, i) => <g key={p.label}><circle cx={letak[i].x} cy={letak[i].y} r="10" fill={color[p.kind] ?? "#0F5596"} fillOpacity=".9" stroke="#fff" strokeWidth="1.5"><title>{`${p.label}: ${p.avgSec}s average, ${p.accuracy}% correct, ${p.n} questions`}</title></circle><text x={letak[i].x} y={letak[i].y + 3.5} textAnchor="middle" fontSize="10" fontWeight="700" fill="#fff" pointerEvents="none">{i + 1}</text></g>)}
       <text x={(P.l + W - P.r) / 2} y={H - 8} textAnchor="middle" fontSize="11" fill="#4B5A70">Average seconds per question (slower to the right)</text>
       <text x={P.l + 4} y={12} fontSize="10" fill="#4B5A70">fast, accurate</text>
       <text x={W - P.r - 4} y={12} textAnchor="end" fontSize="10" fill="#4B5A70">slow, accurate</text>
@@ -126,7 +126,7 @@ export function ThirdsBars({ rows }: { rows: { label: string; thirds: number[] }
         <div key={r.label}>
           <p className="mb-1 text-xs font-semibold text-navy">{r.label}</p>
           <svg viewBox="0 -8 150 94" role="img" aria-label={`${r.label} accuracy: ${r.thirds.map((v, i) => `${names[i]} ${v} percent`).join(", ")}`} className="h-auto w-full">
-            {r.thirds.map((v, i) => <g key={i}><rect x={10 + i * 46} y={65 - v * 0.55} width="34" height={Math.max(1, v * 0.55)} rx="3" fill="#0B4FA6"><title>{`${names[i]}: ${v}%`}</title></rect><text x={27 + i * 46} y={60 - v * 0.55} textAnchor="middle" fontSize="10" fontWeight="700" fill="#0A2257">{v}%</text><text x={27 + i * 46} y="80" textAnchor="middle" fontSize="9" fill="#4B5A70">{names[i]}</text></g>)}
+            {r.thirds.map((v, i) => <g key={i}><rect x={10 + i * 46} y={65 - v * 0.55} width="34" height={Math.max(1, v * 0.55)} rx="3" fill="#0F5596"><title>{`${names[i]}: ${v}%`}</title></rect><text x={27 + i * 46} y={60 - v * 0.55} textAnchor="middle" fontSize="10" fontWeight="700" fill="#0B2F55">{v}%</text><text x={27 + i * 46} y="80" textAnchor="middle" fontSize="9" fill="#4B5A70">{names[i]}</text></g>)}
           </svg>
         </div>
       ))}
@@ -145,11 +145,11 @@ export function RadarChart({ axes, now, previous, target, min = 31, max = 68 }: 
   return (
     <svg viewBox={`0 -8 ${W} ${H}`} role="img" aria-label={`Score profile: ${axes.map((a, i) => `${a} ${now[i]}`).join(", ")}${target != null ? `, target ${target} in each section` : ""}`} className="h-auto w-full min-w-[260px] max-w-[340px]">
       {rings.map((v) => <g key={v}><polygon points={poly(axes.map(() => v))} fill="none" stroke="#DCE3ED" /><text x={cx + 3} y={cy - ((v - min) / (max - min)) * R - 2} fontSize="9" fill="#4B5A70">{v}</text></g>)}
-      {axes.map((a, i) => { const [x, y] = pt(i, max); return <g key={a}><line x1={cx} y1={cy} x2={x} y2={y} stroke="#DCE3ED" /><text x={x} y={y < cy ? y - 12 : y + 22} textAnchor="middle" fontSize="11" fontWeight="600" fill="#0A2257">{a} <tspan fontWeight="800">{now[i]}</tspan></text></g>; })}
+      {axes.map((a, i) => { const [x, y] = pt(i, max); return <g key={a}><line x1={cx} y1={cy} x2={x} y2={y} stroke="#DCE3ED" /><text x={x} y={y < cy ? y - 12 : y + 22} textAnchor="middle" fontSize="11" fontWeight="600" fill="#0B2F55">{a} <tspan fontWeight="800">{now[i]}</tspan></text></g>; })}
       {tgt && <polygon points={poly(tgt)} fill="none" stroke="#D9A02F" strokeWidth="1.5" strokeDasharray="5 4" />}
       {previous && <polygon points={poly(previous)} fill="none" stroke="#9AA8BC" strokeWidth="1.5" />}
-      <polygon points={poly(now)} fill="#0B4FA6" fillOpacity=".25" stroke="#0B4FA6" strokeWidth="2.5" strokeLinejoin="round" />
-      {now.map((v, i) => { const [x, y] = pt(i, v); return <g key={i}><circle cx={x} cy={y} r="4" fill="#0B4FA6" stroke="#fff" strokeWidth="1.5"><title>{`${axes[i]}: ${v}`}</title></circle></g>; })}
+      <polygon points={poly(now)} fill="#0F5596" fillOpacity=".25" stroke="#0F5596" strokeWidth="2.5" strokeLinejoin="round" />
+      {now.map((v, i) => { const [x, y] = pt(i, v); return <g key={i}><circle cx={x} cy={y} r="4" fill="#0F5596" stroke="#fff" strokeWidth="1.5"><title>{`${axes[i]}: ${v}`}</title></circle></g>; })}
     </svg>
   );
 }

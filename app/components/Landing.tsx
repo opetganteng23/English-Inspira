@@ -80,7 +80,7 @@ export function Landing({ email, whatsapp, settings = LANDING_DEFAULTS }: { emai
             <>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={`/api/assets/${hero.bgImageId}`} alt="" className="absolute inset-0 h-full w-full object-cover" />
-              <div className="absolute inset-0" style={{ background: dark ? `rgba(10,34,87,${hero.overlay / 100})` : `rgba(255,255,255,${hero.overlay / 100})` }} aria-hidden />
+              <div className="absolute inset-0" style={{ background: dark ? `rgba(11,47,85,${hero.overlay / 100})` : `rgba(255,255,255,${hero.overlay / 100})` }} aria-hidden />
             </>
           ) : (
             <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
@@ -97,13 +97,13 @@ export function Landing({ email, whatsapp, settings = LANDING_DEFAULTS }: { emai
                 </span>
               )}
               <h1 className={`fx-fade-up font-display text-4xl font-extrabold leading-[1.08] tracking-tight sm:text-5xl lg:text-[58px] ${dark ? "text-white" : "text-navy"}`} style={{ "--d": "120ms" } as React.CSSProperties}>{hero.title}</h1>
-              {hero.subtitle && <p className={`fx-fade-up max-w-xl text-lg leading-relaxed sm:text-[19px] ${dark ? "text-[#DCE7F7]" : "text-[#3B4A60]"}`} style={{ "--d": "240ms" } as React.CSSProperties}>{hero.subtitle}</p>}
+              {hero.subtitle && <p className={`fx-fade-up max-w-xl text-lg leading-relaxed sm:text-[19px] ${dark ? "text-[#D5E3F0]" : "text-[#3B4A60]"}`} style={{ "--d": "240ms" } as React.CSSProperties}>{hero.subtitle}</p>}
               <div className="fx-fade-up flex flex-col gap-3 sm:flex-row sm:items-center" style={{ "--d": "360ms" } as React.CSSProperties}>
                 <Link href="/register" className="btn-lift inline-flex h-14 items-center justify-center rounded-xl bg-brand px-7 text-[17px] font-semibold text-white hover:bg-brand-dark">Create account</Link>
                 <Link href="/sign-in" className={`btn-lift inline-flex h-14 items-center justify-center rounded-xl border-[1.5px] px-7 text-[17px] font-semibold hover:border-brand ${dark ? "border-white/50 bg-white/10 text-white" : "border-line-strong bg-white text-navy"}`}>Sign in</Link>
                 <a href="#institutions" className={`btn-lift inline-flex h-14 items-center justify-center rounded-xl border-[1.5px] px-7 text-[17px] font-semibold hover:border-brand ${dark ? "border-white/50 bg-white/10 text-white" : "border-line-strong bg-white text-navy"}`}>For institutions</a>
               </div>
-              <div className={`fx-fade-up flex flex-wrap gap-x-5 gap-y-1 text-sm ${dark ? "text-[#DCE7F7]" : "text-ink-soft"}`} style={{ "--d": "480ms" } as React.CSSProperties}>
+              <div className={`fx-fade-up flex flex-wrap gap-x-5 gap-y-1 text-sm ${dark ? "text-[#D5E3F0]" : "text-ink-soft"}`} style={{ "--d": "480ms" } as React.CSSProperties}>
                 <span>Register with your institution code</span><span className="opacity-40" aria-hidden>|</span><span>Password or email code</span><span className="opacity-40" aria-hidden>|</span><span>Official EPTA registration</span>
               </div>
             </div>
@@ -191,18 +191,18 @@ export function Landing({ email, whatsapp, settings = LANDING_DEFAULTS }: { emai
               <Eyebrow className="text-[#F3D68A]">FOR INSTITUTIONS</Eyebrow>
               <h2 className="font-display text-3xl font-extrabold leading-tight sm:text-[42px]">Campuses, agencies &amp; companies.</h2>
               <p className="max-w-xl text-[17px] leading-relaxed text-mist">English Inspira AI is provided through partner institutions. You run the program for your participants; we provide the tests, the analysis, and the learning path.</p>
-              <div className="max-w-xl overflow-hidden rounded-[14px] border border-[#2A5591]">
-                <div className="grid grid-cols-3 bg-navy-700 px-5 py-3.5 text-[13px] font-semibold text-[#B9CBE6]"><span>Section</span><span>Questions</span><span>Time</span></div>
+              <div className="max-w-xl overflow-hidden rounded-[14px] border border-[#2A5C8C]">
+                <div className="grid grid-cols-3 bg-navy-700 px-5 py-3.5 text-[13px] font-semibold text-[#B5CCE2]"><span>Section</span><span>Questions</span><span>Time</span></div>
                 {[["Listening", "50", "about 35 min"], ["Structure & WE", "40", "25 min"], ["Reading", "50", "55 min"]].map(([s, q, t]) => (
-                  <div key={s} className="grid grid-cols-3 border-t border-[#2A5591] px-5 py-3.5 text-[15px] transition-colors hover:bg-navy-700"><span className="font-semibold">{s}</span><span className="text-mist">{q}</span><span>{t}</span></div>
+                  <div key={s} className="grid grid-cols-3 border-t border-[#2A5C8C] px-5 py-3.5 text-[15px] transition-colors hover:bg-navy-700"><span className="font-semibold">{s}</span><span className="text-mist">{q}</span><span>{t}</span></div>
                 ))}
               </div>
-              <p className="text-sm text-[#B9CBE6]">Full EPTA simulation, 140 questions.</p>
+              <p className="text-sm text-[#B5CCE2]">Full EPTA simulation, 140 questions.</p>
             </div>
             <Reveal className="w-full max-w-[480px] self-center" delay={150}><div className="hover-lift flex w-full flex-col gap-5 rounded-[20px] bg-white p-8 text-ink">
               <span className="font-display text-[22px] font-extrabold text-navy">What your institution gets</span>
               <ul className="flex flex-col gap-3.5 text-base">
-                {["Bulk participant invites by email or Excel import", "A dashboard of group results and progress", "PDF and Excel reports per participant and per group", "Coaches and coaching session quotas", "Group schedules for the official EPTA test"].map((t) => <li key={t} className="flex gap-3"><Check color="#0B4FA6" /><span>{t}</span></li>)}
+                {["Bulk participant invites by email or Excel import", "A dashboard of group results and progress", "PDF and Excel reports per participant and per group", "Coaches and coaching session quotas", "Group schedules for the official EPTA test"].map((t) => <li key={t} className="flex gap-3"><Check color="#0F5596" /><span>{t}</span></li>)}
               </ul>
               <a href={contact} className="btn-lift inline-flex h-12 items-center justify-center rounded-xl bg-brand px-6 font-semibold text-white hover:bg-brand-dark">Contact us</a>
             </div></Reveal>
@@ -250,7 +250,7 @@ export function Landing({ email, whatsapp, settings = LANDING_DEFAULTS }: { emai
           <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-6 px-4 py-10 text-white sm:px-6 lg:flex-row lg:items-center lg:px-10">
             <div className="flex flex-col gap-3">
               <h2 className="font-display text-3xl font-extrabold leading-tight sm:text-[38px]">Learning English should not be guesswork.</h2>
-              <p className="text-lg text-[#DCE7F7]">Start by knowing your score today.</p>
+              <p className="text-lg text-[#D5E3F0]">Start by knowing your score today.</p>
             </div>
             <div className="flex shrink-0 flex-col gap-3 sm:flex-row">
               <Link href="/register" className="btn-lift inline-flex h-14 items-center justify-center rounded-xl bg-white px-8 text-[17px] font-semibold text-brand hover:bg-brand-tint">Create account</Link>

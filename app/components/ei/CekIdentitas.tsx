@@ -133,8 +133,8 @@ export function CekIdentitas({ testId, d, onUbah, onTutup }: { testId: string; d
 function Contoh({ doc }: { doc: boolean }) {
   return (
     <svg viewBox="0 0 640 400" aria-hidden className="h-full w-full">
-      {doc ? <><rect x="120" y="83" width="400" height="234" rx="18" fill="#dfe8fb" /><rect x="149" y="123" width="104" height="130" rx="12" fill="#7097db" /><circle cx="201" cy="168" r="24" fill="#0a2256" /><path d="M161 253c2-64 78-64 80 0z" fill="#0a2256" /><rect x="282" y="125" width="200" height="19" rx="9.5" fill="#1f4e9e" /><g fill="#8fa9d8"><rect x="282" y="163" width="158" height="13" rx="6.5" /><rect x="282" y="192" width="182" height="13" rx="6.5" /><rect x="282" y="221" width="128" height="13" rx="6.5" /></g></>
-        : <g fill="#7097db"><circle cx="320" cy="165" r="62" /><path d="M208 352c6-146 218-146 224 0z" /></g>}
+      {doc ? <><rect x="120" y="83" width="400" height="234" rx="18" fill="#dce8f6" /><rect x="149" y="123" width="104" height="130" rx="12" fill="#6ca4d6" /><circle cx="201" cy="168" r="24" fill="#0b2f55" /><path d="M161 253c2-64 78-64 80 0z" fill="#0b2f55" /><rect x="282" y="125" width="200" height="19" rx="9.5" fill="#1f4e9e" /><g fill="#8bb0d6"><rect x="282" y="163" width="158" height="13" rx="6.5" /><rect x="282" y="192" width="182" height="13" rx="6.5" /><rect x="282" y="221" width="128" height="13" rx="6.5" /></g></>
+        : <g fill="#6ca4d6"><circle cx="320" cy="165" r="62" /><path d="M208 352c6-146 218-146 224 0z" /></g>}
     </svg>
   );
 }
