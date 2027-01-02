@@ -10,6 +10,7 @@ import { Question } from "@/models/Question";
 import { Test } from "@/models/Test";
 import { AuditLog } from "@/models/AuditLog";
 import { questionSchema } from "@/lib/admin-schemas";
+import { assertEditorMay, testsUsing } from "@/lib/question-admin";
 
 async function find(id: string) {
   if (!isValidObjectId(id)) throw new HttpError(404, "Question not found");
@@ -23,7 +24,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   try {
     await requireRole(CONTENT_ROLES);
     const q = await find(params.id);
-    return NextResponse.json(q.toObject());
+    return NextResponse.json({ ...q.toObject(), usedIn: await testsUsing(q._id) });
   } catch (e) {
     return handleError(e);
   }
@@ -34,10 +35,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     const admin = await requireRole(CONTENT_ROLES);
     const q = await find(params.id);
     const body = questionSchema.parse(await req.json());
-    if (admin.role === "content_editor") {
-      if (!["draft", "review"].includes(q.status)) throw new HttpError(403, "This question is already published or archived. Ask an academic admin to change it.");
-      if (!["draft", "review"].includes(body.status)) throw new HttpError(403, "Editors can save drafts and send questions for review. An academic admin publishes them.");
-    }
+    assertEditorMay(admin.role, q.status, body.status);
     // Ubah kunci/pilihan pada soal yang sudah dipakai tes mengubah skor lama; dicatat di audit.
     const used = await Test.exists({ "sections.questionIds": q._id });
     await ensureBaseline(q._id, q.toObject());
@@ -57,7 +55,8 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
   try {
     const admin = await requireRole(ACADEMIC_ROLES);
     const q = await find(params.id);
-    if (await Test.exists({ "sections.questionIds": q._id })) throw new HttpError(409, "The question is used by a test. Remove it from the test first or change its status to draft.");
+    const used = await testsUsing(q._id);
+    if (used.length) throw new HttpError(409, `This question is used in ${used.map((t) => `"${t.name}"`).join(", ")}. Remove it from the test first, or archive the question so it cannot be added to new tests.`);
     await q.deleteOne();
     await AuditLog.create({ actorId: admin._id, action: "question.delete", target: params.id });
     return NextResponse.json({ ok: true });

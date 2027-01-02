@@ -17,7 +17,7 @@ const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Daftar peserta lintas institusi untuk admin: level, skor estimasi, kuota coaching, status undangan. */
 export async function GET(req: Request) {
   try {
-    await requireRole(ACADEMIC_ROLES);
+    const me = await requireRole(ACADEMIC_ROLES);
     await connectDB();
     const sp = new URL(req.url).searchParams;
     const filter: Record<string, unknown> = { role: "participant", deletedAt: { $exists: false } };
@@ -46,7 +46,7 @@ export async function GET(req: Request) {
     const sort = SORTS[sp.get("sort") ?? ""] ?? SORTS.newest;
 
     const [users, total, levels, insts] = await Promise.all([
-      User.find(filter).sort({ ...sort, _id: 1 }).skip((page - 1) * size).limit(size).lean(),
+      User.find(filter).select("+lockedAt").sort({ ...sort, _id: 1 }).skip((page - 1) * size).limit(size).lean(),
       User.countDocuments(filter), getLevels(), Institution.find().select("name").lean(),
     ]);
     const ids = users.map((u) => u._id);
@@ -58,6 +58,7 @@ export async function GET(req: Request) {
     ]);
     const lv = new Map(levels.map((l) => [String(l._id), l.name])), inst = new Map(insts.map((i) => [String(i._id), i.name]));
     return NextResponse.json({
+      canManage: me.role === "admin", // academic_admin hanya melihat
       total, page, pages: Math.max(1, Math.ceil(total / size)),
       levels: levels.map((l) => ({ id: String(l._id), name: l.name })),
       sessions: await scheduleOptions(),
@@ -68,7 +69,7 @@ export async function GET(req: Request) {
         return { id: String(u._id), name: u.name ?? null, email: u.email, status: u.status, institution: u.institutionId ? inst.get(String(u.institutionId)) ?? "-" : null,
           level: u.currentLevelId ? lv.get(String(u.currentLevelId)) ?? "-" : null, scoreEst: u.currentScoreEst ?? null, placementDone: !!u.placementAttemptId || pending.has(String(u._id)),
           pending: pending.has(String(u._id)) ? { score: pending.get(String(u._id))!.scoreEst ?? null, level: (() => { const sc = pending.get(String(u._id))!.scoreEst; const l = typeof sc === "number" ? levels.find((x) => sc >= x.scoreMin && sc <= x.scoreMax) : null; return l?.name ?? null; })(), held: !!pending.get(String(u._id))!.heldByOrg, releaseAt: pending.get(String(u._id))!.releaseAt } : null, qaTester: !!u.qaTester,
-          quota: qt ? { used: qt.used, total: qt.total } : null, tests: la?.n ?? 0, lastAt: la?.at ?? null, lastLoginAt: u.lastLoginAt ?? null, createdAt: u.createdAt, branch: u.branch ?? null, age: ageOf(u.birthDate) };
+          quota: qt ? { used: qt.used, total: qt.total } : null, tests: la?.n ?? 0, lastAt: la?.at ?? null, lastLoginAt: u.lastLoginAt ?? null, locked: !!u.lockedAt, createdAt: u.createdAt, branch: u.branch ?? null, age: ageOf(u.birthDate) };
       }),
     });
   } catch (e) {

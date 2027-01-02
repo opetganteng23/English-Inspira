@@ -7,7 +7,7 @@ import { halamanPeserta } from "@/lib/pesan";
 // Dipanggil dari mana saja: `if (await askConfirm("Delete this?")) ...` dan `toast("Saved")`.
 
 type Ask = { message: string; title?: string; confirmLabel?: string; cancelLabel?: string; danger?: boolean; impact?: string[]; typeWord?: string; reason?: "required" | "optional"; resolve: (ok: boolean, reason?: string) => void };
-export type DangerOpts = { title: string; confirmLabel: string; impact?: string[]; typeWord?: string; reason?: "required" | "optional" };
+export type DangerOpts = { title: string; confirmLabel: string; impact?: string[]; typeWord?: string; reason?: "required" | "optional"; danger?: boolean };
 type Toast = { id: number; text: string; kind: "ok" | "error" };
 
 let pushAsk: ((a: Ask) => void) | null = null;
@@ -26,7 +26,7 @@ export function askConfirm(message: string, opts: { title?: string; confirmLabel
  */
 export function askDanger(message: string, opts: DangerOpts): Promise<string | null> {
   if (!pushAsk) return Promise.resolve(window.confirm(message) ? "" : null);
-  return new Promise((resolve) => pushAsk!({ message, ...opts, danger: true, resolve: (ok, reason) => resolve(ok ? reason ?? "" : null) }));
+  return new Promise((resolve) => pushAsk!({ message, ...opts, danger: opts.danger ?? true, resolve: (ok, reason) => resolve(ok ? reason ?? "" : null) }));
 }
 
 export function toast(text: string, kind: "ok" | "error" = "ok") {
@@ -57,11 +57,11 @@ export function FeedbackHost() {
   return (
     <>
       {ask && (
-        <div className="fixed inset-0 z-[100] flex items-end justify-center bg-navy/40 p-4 sm:items-center" onClick={() => close(false)} onKeyDown={(e) => { if (e.key === "Escape") close(false); }}>
+        <div className="fixed inset-0 z-[100] flex items-end justify-center bg-navy/40 p-4 sm:items-center" onClick={() => close(false)} onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); close(false); } }}>
           <div role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text" className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
             <h2 id="confirm-title" className="font-display text-lg font-extrabold text-navy">{ask.title ?? (id ? "Lanjutkan?" : ask.danger ? "Are you sure?" : "Please confirm")}</h2>
             <p id="confirm-text" className="mt-2 whitespace-pre-line text-sm text-ink">{ask.message}</p>
-            {ask.impact && ask.impact.length > 0 && <ul className="mt-3 list-disc rounded-lg bg-red-50 py-2 pl-8 pr-3 text-sm text-red-800">{ask.impact.map((x) => <li key={x}>{x}</li>)}</ul>}
+            {ask.impact && ask.impact.length > 0 && <ul className={`mt-3 list-disc rounded-lg py-2 pl-8 pr-3 text-sm ${ask.danger ? "bg-red-50 text-red-800" : "bg-canvas text-ink"}`}>{ask.impact.map((x) => <li key={x}>{x}</li>)}</ul>}
             {ask.reason && <label className="mt-3 flex flex-col gap-1 text-sm font-semibold text-navy">Reason {ask.reason === "optional" ? "(optional)" : ""}<input className="field font-normal" value={why} maxLength={200} onChange={(e) => setWhy(e.target.value)} autoFocus placeholder="Saved in the audit log" /></label>}
             {ask.typeWord && <label className="mt-3 flex flex-col gap-1 text-sm font-semibold text-navy">Type <span className="font-mono">{ask.typeWord}</span> to confirm<input className="field font-normal" value={typed} onChange={(e) => setTyped(e.target.value)} autoFocus={!ask.reason} autoComplete="off" /></label>}
             <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

@@ -3,6 +3,7 @@ import { connectDB } from "@/lib/db";
 import { requireRole, handleError } from "@/lib/rbac";
 import { AuditLog } from "@/models/AuditLog";
 import { User } from "@/models/User";
+import { Institution } from "@/models/Institution";
 
 export const dynamic = "force-dynamic";
 const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -19,7 +20,10 @@ export async function GET(req: Request) {
     const sp = new URL(req.url).searchParams;
     const filter: Record<string, unknown> = {};
     const q = sp.get("q")?.trim();
-    if (q) filter.$or = [{ action: { $regex: esc(q), $options: "i" } }, { target: { $regex: esc(q), $options: "i" } }];
+    // Cari juga berdasarkan orang atau institusi yang diubah: target tersimpan sebagai id.
+    const rx = q ? { $regex: esc(q), $options: "i" } : null;
+    const hit = rx ? (await Promise.all([User.find({ $or: [{ email: rx }, { name: rx }] }).select("_id").limit(50).lean(), Institution.find({ $or: [{ name: rx }, { code: rx }] }).select("_id").limit(50).lean()])).flat().map((x) => String(x._id)) : [];
+    if (q) filter.$or = [...(hit.length ? [{ target: { $in: hit } }] : []), { action: { $regex: esc(q), $options: "i" } }, { target: { $regex: esc(q), $options: "i" } }];
     const group = sp.get("group");
     if (group && !q) filter.action = { $regex: `^${esc(group)}[._]`, $options: "i" };
     const actor = sp.get("actor")?.trim();
@@ -42,13 +46,16 @@ export async function GET(req: Request) {
       csv ? [] : AuditLog.aggregate<{ _id: string }>([{ $group: { _id: { $arrayElemAt: [{ $split: [{ $replaceAll: { input: "$action", find: "_", replacement: "." } }, "."] }, 0] } } }, { $sort: { _id: 1 } }]),
     ]);
     const actors = new Map((await User.find({ _id: { $in: rows.map((r) => r.actorId).filter((x): x is NonNullable<typeof x> => !!x) } }).select("name email role").lean()).map((u) => [String(u._id), u]));
+    const tids = [...new Set(rows.map((r) => r.target).filter((t): t is string => /^[0-9a-f]{24}$/.test(t ?? "")))];
+    const [tu, ti] = tids.length ? await Promise.all([User.find({ _id: { $in: tids } }).select("name email deletedAt").lean(), Institution.find({ _id: { $in: tids } }).select("name").lean()]) : [[], []];
+    const targets = new Map<string, string>([...tu.map((u) => [String(u._id), u.deletedAt ? "Deleted account" : u.name ? `${u.name} (${u.email})` : u.email] as [string, string]), ...ti.map((i) => [String(i._id), i.name] as [string, string])]);
     const items = rows.map((r) => {
       const a = r.actorId ? actors.get(String(r.actorId)) : null;
-      return { id: String(r._id), at: r.at ?? r.createdAt, action: r.action, target: r.target ?? "", actor: a ? { name: a.name ?? "", email: a.email, role: a.role } : null, meta: r.meta ?? null };
+      return { id: String(r._id), at: r.at ?? r.createdAt, action: r.action, target: r.target ?? "", targetName: targets.get(r.target ?? "") ?? null, actor: a ? { name: a.name ?? "", email: a.email, role: a.role } : null, meta: r.meta ?? null };
     });
     if (csv) {
       const e = (v: unknown) => { const s = String(v ?? ""); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-      const out = [["time", "actor", "role", "action", "target", "meta"], ...items.map((i) => [new Date(i.at as Date).toISOString(), i.actor?.email ?? "(system)", i.actor?.role ?? "", i.action, i.target, i.meta ? JSON.stringify(i.meta) : ""])];
+      const out = [["time", "actor", "role", "action", "target", "target_name", "meta"], ...items.map((i) => [new Date(i.at as Date).toISOString(), i.actor?.email ?? "(system)", i.actor?.role ?? "", i.action, i.target, i.targetName ?? "", i.meta ? JSON.stringify(i.meta) : ""])];
       return new Response("﻿" + out.map((r) => r.map(e).join(",")).join("\r\n"), { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="audit-${new Date().toISOString().slice(0, 10)}.csv"`, "Cache-Control": "private, no-store" } });
     }
     return NextResponse.json({ items, total, page, pages: Math.max(1, Math.ceil(total / SIZE)), groups: groups.map((g) => g._id).filter(Boolean) });

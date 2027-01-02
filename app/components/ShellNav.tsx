@@ -8,11 +8,13 @@ import { Logo } from "./Logo";
 import { NotificationBell } from "./NotificationBell";
 import { GlobalSearch } from "./GlobalSearch";
 import { HelpButton } from "./HelpButton";
+import { ROLE_LABEL } from "./StaffAccounts";
+import { ChangePasswordDialog } from "./ChangePasswordDialog";
 import type { FeatureKey } from "@/lib/features";
 
 // feature: hanya tampil bila saklar fitur menyala; afterPlacement: peserta tahap 1 (belum ada hasil placement dirilis) tidak melihatnya.
 export type NavGroup = { label?: string; collapsed?: boolean; items: { href: string; label: string; also?: string[]; feature?: FeatureKey; afterPlacement?: boolean }[] };
-const ROLE: Record<string, string> = { participant: "Participant", admin: "Admin", inst_admin: "Institutions", coach: "Coach" };
+const ROLE: Record<string, string> = { participant: "Participant", ...ROLE_LABEL };
 
 export function ShellNav({
   nav, title, search, user, children,
@@ -20,6 +22,7 @@ export function ShellNav({
   const path = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [pw, setPw] = useState(false);
   useEffect(() => setOpen(false), [path]); // tutup drawer saat pindah halaman
   useEffect(() => {
     document.body.style.overflow = open ? "hidden" : "";
@@ -90,8 +93,9 @@ export function ShellNav({
           <p className="truncate text-sm font-semibold text-navy">{user.name}</p>
         </span><NotificationBell /></div>
       <p className="truncate text-xs text-ink-soft">{ROLE[user.role] ?? user.role}</p>
+      <button type="button" className="mt-1 min-h-[32px] text-left text-xs font-semibold text-brand hover:underline" onClick={() => { setOpen(false); setPw(true); }}>Change password</button>
       <button
-        className="mt-3 w-full rounded-lg border border-line-strong bg-white px-3 py-2 text-sm font-semibold text-navy hover:bg-brand-tint"
+        className="mt-2 w-full rounded-lg border border-line-strong bg-white px-3 py-2 text-sm font-semibold text-navy hover:bg-brand-tint"
         onClick={async () => { if (!(await askConfirm("You will need to sign in again to continue.", { title: "Log out?", confirmLabel: "Log out", danger: true }))) return; await fetch("/api/auth/logout", { method: "POST" }); window.location.href = "/"; }}
       >Sign out</button>
     </div>
@@ -129,6 +133,8 @@ export function ShellNav({
           </div>
         </div>
       )}
+
+      {pw && <ChangePasswordDialog onClose={() => setPw(false)} />}
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain">
         {(title || isSubpage || search) && (

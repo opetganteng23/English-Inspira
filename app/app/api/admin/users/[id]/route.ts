@@ -7,7 +7,7 @@ import { requireRole, handleError, HttpError } from "@/lib/rbac";
 import { audit } from "@/lib/audit";
 import { userPatchInput, userActionInput, deleteInput } from "@/lib/admin-schemas";
 import { sendResetLink, setTemporaryPassword, updateAccountIdentity, deleteInternalAccount } from "@/lib/account-admin";
-import { issueInvitation } from "@/lib/participants";
+import { issueInvitation, issueStaffInvitation } from "@/lib/participants";
 import { Institution } from "@/models/Institution";
 import { disableMember, enableMember } from "@/lib/participants";
 import { User } from "@/models/User";
@@ -22,15 +22,16 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     if (!isValidObjectId(params.id)) throw new HttpError(404, "User not found");
     const b = userPatchInput.parse(await req.json());
     await connectDB();
-    const u = await User.findById(params.id);
+    const u = await User.findOne({ _id: params.id, deletedAt: { $exists: false } });
     if (!u) throw new HttpError(404, "User not found");
 
     if (b.status === "disabled" && u.role === "admin") {
       if (String(u._id) === String(admin._id)) throw new HttpError(409, "You cannot deactivate your own account");
       if ((await User.countDocuments({ role: "admin", status: { $ne: "disabled" }, _id: { $ne: u._id } })) === 0) throw new HttpError(409, "There must be at least one active admin");
     }
+    let reinvited = false;
     if (b.name !== undefined || b.givenName !== undefined || b.surname !== undefined || b.email !== undefined || b.phone !== undefined)
-      await updateAccountIdentity(u._id, { name: b.name, givenName: b.givenName, surname: b.surname, email: b.email, phone: b.phone }, admin._id);
+      reinvited = (await updateAccountIdentity(u._id, { name: b.name, givenName: b.givenName, surname: b.surname, email: b.email, phone: b.phone }, admin._id)).reinvited;
     // Ubah peran / institusi akun internal (bukan peserta).
     if ((b.role && b.role !== u.role) || (b.institutionId !== undefined && String(b.institutionId ?? "") !== String(u.institutionId ?? ""))) {
       if (u.role === "participant") throw new HttpError(409, "Participants are managed in the Participants menu");
@@ -57,7 +58,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     if (b.status === "disabled") await disableMember(u._id);
     if (b.status === "active" && u.status === "disabled") await enableMember(u._id);
     await audit(admin._id, "user.update", params.id, b);
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, reinvited });
   } catch (e) {
     if (e instanceof z.ZodError) return NextResponse.json({ error: zodMessage(e) }, { status: 400 });
     return handleError(e);
@@ -82,6 +83,14 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     const b = userActionInput.parse(await req.json());
     if (b.action === "reset_link") return NextResponse.json({ ok: true, ...(await sendResetLink(u._id, origin(req), admin._id)) });
     if (b.action === "temp_password") return NextResponse.json({ ok: true, ...(await setTemporaryPassword(u._id, admin._id)) });
+    // Staf pusat langsung berstatus aktif; undangannya boleh dikirim ulang selama belum pernah masuk.
+    if (CENTRAL_ROLES.includes(u.role)) {
+      if (u.status === "disabled") throw new HttpError(409, "The account is deactivated. Activate it first.");
+      if (u.lastLoginAt) throw new HttpError(409, "The user has already signed in");
+      await issueStaffInvitation(u, admin._id);
+      await audit(admin._id, "invitation.resend", params.id);
+      return NextResponse.json({ ok: true });
+    }
     if (u.status !== "invited") throw new HttpError(409, "The user is already active");
     const inst = u.institutionId ? await Institution.findById(u.institutionId) : null;
     if (!inst) throw new HttpError(409, "Institution not found");

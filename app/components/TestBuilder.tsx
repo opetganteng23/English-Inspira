@@ -1,185 +1,292 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Modal } from "@/components/Modal";
+import { Pager } from "@/components/Pager";
+import { Loading, ErrorNote } from "@/components/Charts";
+import { api } from "@/lib/client";
+import { useApi } from "@/lib/useApi";
 
-export type T = { id: string; name: string; kind: string; active: boolean; archived?: boolean; updatedAt?: string; testMode?: boolean; questions: number; durationSec: number; attempts: number };
-export type QRow = { _id: string; section: string; type: string; stem: string };
+export type T = { id: string; name: string; kind: string; active: boolean; archived?: boolean; updatedAt?: string; testMode?: boolean; questions: number; perSection: Record<string, number>; usedIn: string | null; durationSec: number; attempts: number };
+type QRow = { _id: string; section: string; type: string; stem: string; status: string; difficulty: string; groupId?: string; groupTitle?: string };
 export type Sec = { name: string; durationSec: number; questionIds: string[] };
-export type Draft = { id?: string; name: string; kind: string; levelId: string; active: boolean; testMode?: boolean; resultDelayMin?: number; sections: Sec[]; attempts: number; shuffleQuestions?: boolean; shuffleWithinParts?: boolean; shuffleOptions?: boolean; secureMode?: boolean; screenWatch?: boolean; maxAttempts?: number; scoringProfileId?: string };
+export type Draft = { id?: string; name: string; kind: string; levelId: string; active: boolean; testMode: boolean; resultDelayMin: number; sections: Sec[]; attempts: number; shuffleQuestions: boolean; shuffleWithinParts: boolean; shuffleOptions: boolean; secureMode: boolean; screenWatch: boolean; maxAttempts: number; scoringProfileId: string };
 
-const SECTION: Record<string, string> = { listening: "Listening", structure: "Structure & WE", reading: "Reading" };
+export const SECTION: Record<string, string> = { listening: "Listening", structure: "Structure & WE", reading: "Reading" };
 export const KIND: Record<string, string> = { placement: "Placement", sim: "Simulation", final: "Final Test", practice: "Practice", quiz: "Unit quiz", section: "Section test" };
-const DEFAULT_MIN: Record<string, number> = { listening: 35, structure: 25, reading: 55 };
-
-export async function api(url: string, init?: RequestInit) {
-  const r = await fetch(url, init);
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.error ?? "Something went wrong");
-  return d;
-}
-
+const KIND_INFO: Record<string, string> = {
+  placement: "First test. Taken once and sets the participant's level.", sim: "Full practice run in the official format.", final: "The official test.",
+  practice: "Extra practice test, can be repeated.", quiz: "Short quiz at the end of a unit.", section: "One EPTA part, taken at the end of a course.",
+};
+/** Durasi awal (menit): format resmi untuk tes, lebih singkat untuk kuis unit. */
+const MINUTES = (kind: string): Record<string, number> => (kind === "quiz" ? { listening: 10, structure: 10, reading: 10 } : { listening: 35, structure: 25, reading: 55 });
 /** Tes jenis ini milik program belajar (dipasang di unit atau course), bukan tes terjadwal. */
 export const LEARNING_KINDS = ["quiz", "section"];
+export const count = (d: { sections: Sec[] }) => d.sections.reduce((a, s) => a + s.questionIds.length, 0);
 
-// Buku handoff A-08: tes awal, simulasi, dan tes resmi satu arah. Admin masih bisa mematikannya.
-export const NEW_DRAFT = (kind = "placement"): Draft => ({ name: "", kind, levelId: "", active: false, testMode: true, secureMode: ["placement", "sim", "final"].includes(kind), attempts: 0, sections: [{ name: "listening", durationSec: 35 * 60, questionIds: [] }, { name: "structure", durationSec: 25 * 60, questionIds: [] }, { name: "reading", durationSec: 55 * 60, questionIds: [] }] });
+/** Ketiga bagian selalu tersedia di editor; yang kosong tidak ikut disimpan. */
+const allSections = (kind: string, saved: Sec[]): Sec[] => Object.keys(SECTION).map((name) => saved.find((s) => s.name === name) ?? { name, durationSec: MINUTES(kind)[name] * 60, questionIds: [] })
+  .sort((a, b) => { const i = (n: string) => { const k = saved.findIndex((s) => s.name === n); return k < 0 ? 99 : k; }; return i(a.name) - i(b.name); });
 
-export async function loadDraft(id: string): Promise<Draft> {
+export type TestMeta = { archived?: boolean; updatedAt?: string; createdAt?: string; scheduled?: boolean; usedIn?: string | null };
+export async function loadDraft(id: string): Promise<{ draft: Draft; meta: TestMeta }> {
   const t = await api(`/api/admin/tests/${id}`);
-  return { id, name: t.name, kind: t.kind, levelId: t.levelId ? String(t.levelId) : "", active: t.active, testMode: !!t.testMode, resultDelayMin: t.resultDelayMin ?? 0, attempts: t.attempts, scoringProfileId: t.scoringProfileId ? String(t.scoringProfileId) : "", shuffleQuestions: !!t.shuffleQuestions, shuffleWithinParts: !!t.shuffleWithinParts, secureMode: !!t.secureMode, screenWatch: !!t.screenWatch, shuffleOptions: !!t.shuffleOptions, maxAttempts: t.maxAttempts ?? 0, sections: t.sections.map((s: Sec) => ({ name: s.name, durationSec: s.durationSec, questionIds: s.questionIds.map(String) })) };
+  return { meta: t, draft: { id, name: t.name, kind: t.kind, levelId: t.levelId ? String(t.levelId) : "", active: t.active, testMode: !!t.testMode, resultDelayMin: t.resultDelayMin ?? 0, attempts: t.attempts, scoringProfileId: t.scoringProfileId ? String(t.scoringProfileId) : "", shuffleQuestions: !!t.shuffleQuestions, shuffleWithinParts: !!t.shuffleWithinParts, secureMode: !!t.secureMode, screenWatch: !!t.screenWatch, shuffleOptions: !!t.shuffleOptions, maxAttempts: t.maxAttempts ?? 0, sections: allSections(t.kind, t.sections.map((s: Sec) => ({ name: s.name, durationSec: s.durationSec, questionIds: s.questionIds.map(String) }))) } };
+}
+export async function saveDraft(v: Omit<Draft, "attempts">): Promise<string> {
+  const d = await api(v.id ? `/api/admin/tests/${v.id}` : "/api/admin/tests", { method: v.id ? "PATCH" : "POST", json: {
+    name: v.name, kind: v.kind, levelId: (v.kind !== "placement" && v.levelId) || null, active: v.active, testMode: v.testMode, resultDelayMin: Math.min(1440, v.resultDelayMin), scoringProfileId: v.scoringProfileId || null,
+    shuffleQuestions: v.shuffleQuestions, shuffleWithinParts: v.shuffleWithinParts, shuffleOptions: v.shuffleOptions, secureMode: v.secureMode, screenWatch: v.screenWatch, maxAttempts: v.maxAttempts, sections: v.sections.filter((s) => s.questionIds.length),
+  } });
+  return v.id ?? d.id;
 }
 
-/** Editor tes. inline: tampil di dalam tab halaman tes (tanpa jendela dan tombol Cancel). onSaved menerima id tes. */
-export function Builder({ draft, onClose, onSaved, inline, kinds }: { draft: Draft; onClose?: () => void; onSaved: (id: string) => void; inline?: boolean; kinds?: string[] }) {
-  const [v, setV] = useState(draft);
+const label = "flex flex-col gap-1.5 text-sm font-semibold text-navy";
+const help = "text-xs font-normal text-ink-soft";
+
+/** Langkah pertama: nama dan jenis saja. Soal dan aturan diisi di halaman tesnya. */
+export function NewTestDialog({ kinds, initialKind, onClose, onCreated }: { kinds: string[]; initialKind: string; onClose: () => void; onCreated: (id: string) => void }) {
+  const [name, setName] = useState("");
+  const [kind, setKind] = useState(initialKind);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  const [levels, setLevels] = useState<{ id: string; name: string }[]>([]);
-  const [profiles, setProfiles] = useState<{ id: string; name: string; verified: boolean; isDefault: boolean; status: string }[]>([]);
-  useEffect(() => { api("/api/admin/scoring").then((d) => setProfiles(d.profiles)).catch(() => {}); }, []);
-  useEffect(() => { api("/api/admin/levels").then((d) => setLevels(d.levels)).catch(() => {}); }, []);
-  const locked = v.attempts > 0; // susunan dikunci bila sudah dikerjakan
-
-  async function save() {
-    setBusy(true); setErr("");
-    try {
-      const body = { name: v.name, kind: v.kind, levelId: v.levelId || null, active: v.active, testMode: !!v.testMode, resultDelayMin: Math.max(0, Math.min(1440, Number(v.resultDelayMin) || 0)), scoringProfileId: v.scoringProfileId || null, shuffleQuestions: !!v.shuffleQuestions, shuffleWithinParts: !!v.shuffleWithinParts, shuffleOptions: !!v.shuffleOptions, secureMode: !!v.secureMode, screenWatch: !!v.screenWatch, maxAttempts: Number(v.maxAttempts) || 0, sections: v.sections.filter((s) => s.questionIds.length) };
-      const d = await api(v.id ? `/api/admin/tests/${v.id}` : "/api/admin/tests", { method: v.id ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      setBusy(false);
-      onSaved(v.id ?? d.id);
-    } catch (e) { setErr((e as Error).message); setBusy(false); }
+  async function create(e: React.FormEvent) {
+    e.preventDefault(); setBusy(true); setErr("");
+    // Buku handoff A-08: tes awal, simulasi, dan tes resmi satu arah (secure mode). Admin masih bisa mematikannya.
+    try { onCreated(await saveDraft({ name, kind, levelId: "", active: false, testMode: true, resultDelayMin: 0, scoringProfileId: "", shuffleQuestions: false, shuffleWithinParts: false, shuffleOptions: false, secureMode: ["placement", "sim", "final"].includes(kind), screenWatch: false, maxAttempts: 0, sections: [] })); }
+    catch (x) { setErr((x as Error).message); setBusy(false); }
   }
-  const setSec = (i: number, s: Sec) => setV((x) => ({ ...x, sections: x.sections.map((o, j) => (j === i ? s : o)) }));
-
-  const body = (
-      <>
-        {locked && <p className="mb-4 rounded-lg bg-accent-tint p-3 text-sm text-accent-dark">This test has been taken {v.attempts} times. The question set and durations are locked so earlier scores stay valid. You can still change the name and active status.</p>}
-        <div className="grid gap-4 sm:grid-cols-3">
-          <label className="flex flex-col gap-1.5 text-sm font-semibold text-navy sm:col-span-2">Test name<input className="field font-normal" value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} /></label>
-          <label className="flex flex-col gap-1.5 text-sm font-semibold text-navy">Type<select disabled={locked} className="field" value={v.kind} onChange={(e) => setV({ ...v, kind: e.target.value })}>{Object.entries(KIND).filter(([k]) => !kinds || kinds.includes(k) || k === v.kind).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
-        </div>
-        <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={v.active} onChange={(e) => setV({ ...v, active: e.target.checked })} />Active (shown in the test list)</label>
-        <label className="mt-3 flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={!!v.testMode} onChange={(e) => setV({ ...v, testMode: e.target.checked })} /><span><b className="text-navy">Test mode</b> (for QA only). Only admins and QA testers can see and start this test, even when Active is on. Turn it off when the test has been checked and is ready for participants.</span></label>
-        <label className="mt-3 flex flex-col gap-1.5 text-sm font-semibold text-navy sm:max-w-md">Release results after (minutes)<input type="number" min={0} max={1440} className="field w-32 font-normal" value={v.resultDelayMin ?? 0} onChange={(e) => setV({ ...v, resultDelayMin: Math.max(0, Number(e.target.value) || 0) })} /><span className="text-xs font-normal text-ink-soft">Counted from when each participant starts. 0 = results appear right after submitting; 120 = two hours after they start, so early finishers cannot share answers with people still taking the test. Until then the score, review, and analysis stay hidden and nothing is emailed. Admins and QA testers always see results immediately.</span></label>
-        <label className="mt-3 flex flex-col gap-1.5 text-sm font-semibold text-navy sm:max-w-md">Scoring profile<select className="field font-normal" value={v.scoringProfileId ?? ""} onChange={(e) => setV({ ...v, scoringProfileId: e.target.value })}><option value="">Default profile{profiles.find((p) => p.isDefault) ? ` (${profiles.find((p) => p.isDefault)!.name})` : ""}</option>{profiles.filter((p) => p.status === "active" && !p.isDefault).map((p) => <option key={p.id} value={p.id}>{p.name}{p.verified ? " · verified" : " · provisional"}</option>)}</select><span className="text-xs font-normal text-ink-soft">How raw scores become section and total scores. Manage profiles in Scoring Profiles.</span></label>
-        {(
-          <fieldset className="mt-3 rounded-xl border border-line p-4">
-            <legend className="px-2 text-sm font-semibold text-navy">Test rules</legend>
-            <label className="flex min-h-[40px] items-start gap-2 rounded-lg bg-accent-tint p-2 text-sm"><input type="checkbox" className="mt-1 h-4 w-4" checked={!!v.secureMode} onChange={(e) => setV({ ...v, secureMode: e.target.checked })} /><span><b>Secure mode</b><br /><span className="text-xs text-ink-soft">Participants cannot go back to previous questions, and copying, pasting, right-click, and the browser Back button are turned off.</span></span></label>
-            <label className="flex min-h-[40px] items-start gap-2 rounded-lg bg-brand-tint p-2 text-sm"><input type="checkbox" className="mt-1 h-4 w-4" checked={!!v.screenWatch} onChange={(e) => setV({ ...v, screenWatch: e.target.checked })} /><span><b>Live screen view</b><br /><span className="text-xs text-ink-soft">On laptops and PCs, participants share their entire screen before the questions appear; admins see a live thumbnail (about every 12 seconds) in Monitoring. Nothing is recorded or stored. Phones and tablets can still take the test and are marked &quot;No screen share&quot;.</span></span></label>
-            <label className="flex min-h-[40px] items-start gap-2 text-sm"><input type="checkbox" className="mt-1 h-4 w-4" checked={!!v.shuffleQuestions} onChange={(e) => setV({ ...v, shuffleQuestions: e.target.checked, shuffleWithinParts: e.target.checked ? false : v.shuffleWithinParts })} /><span>Shuffle question order for each participant<br /><span className="text-xs text-ink-soft">Questions that share a passage or audio stay together, in their original order. Parts such as Listening A, B, and C get mixed together; use the option below to keep them in order.</span></span></label>
-            <label className="flex min-h-[40px] items-start gap-2 text-sm"><input type="checkbox" className="mt-1 h-4 w-4" checked={!!v.shuffleWithinParts} onChange={(e) => setV({ ...v, shuffleWithinParts: e.target.checked, shuffleQuestions: e.target.checked ? false : v.shuffleQuestions })} /><span>Shuffle within parts (keeps the official format)<br /><span className="text-xs text-ink-soft">Each participant gets a different question order, but only inside each part: Listening Part A, B, and C stay in order, and Structure stays before Written Expression. Parts are read from the question tags (part-a, part-b, part-c, written-expression). Questions that share a passage or audio stay together. Cannot be changed while participants are taking the test.</span></span></label>
-            <label className="flex min-h-[40px] items-start gap-2 text-sm"><input type="checkbox" className="mt-1 h-4 w-4" disabled={v.attempts > 0} checked={!!v.shuffleOptions} onChange={(e) => setV({ ...v, shuffleOptions: e.target.checked })} /><span>Shuffle answer options<br /><span className="text-xs text-ink-soft">Good for practice sets. Leave off for a simulation that must match the official format. Cannot be changed after the test has been taken.</span></span></label>
-            {v.kind !== "placement" && <label className="mt-2 flex items-center gap-2 text-sm font-semibold text-navy">Attempt limit per participant<input type="number" min={0} max={50} className="field w-24" value={v.maxAttempts ?? 0} onChange={(e) => setV({ ...v, maxAttempts: Math.max(0, Number(e.target.value) || 0) })} /><span className="text-xs font-normal text-ink-soft">0 = unlimited</span></label>}
-          </fieldset>
-        )}
-        <label className="mt-3 flex flex-col gap-1.5 text-sm font-semibold text-navy sm:max-w-xs">Target level<select disabled={locked || v.kind === "placement"} className="field font-normal" value={v.kind === "placement" ? "" : v.levelId} onChange={(e) => setV({ ...v, levelId: e.target.value })}><option value="">All levels</option>{levels.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
-        {v.kind === "placement" && <p className="mt-2 text-xs text-ink-soft">Placement is taken once per participant and determines their level, so it is not limited by level.</p>}
-        {v.kind === "quiz" && <p className="mt-2 text-xs text-ink-soft">Unit quizzes do not appear in My Tests; they are taken from learning units.</p>}
-        {v.kind === "section" && <p className="mt-2 text-xs text-ink-soft">Section tests (one per EPTA part) do not appear in My Tests; attach one to a course and learners take it at the end of that course.</p>}
-
-        <div className="mt-5 flex flex-col gap-5">
-          {v.sections.map((s, i) => <SectionBox key={s.name} s={s} locked={locked} onChange={(n) => setSec(i, n)} />)}
-        </div>
-        {err && <p role="alert" className="mt-4 text-sm text-red-700">{err}</p>}
-        <div className={`mt-5 flex justify-end gap-3 ${inline ? "sticky bottom-0 -mx-1 border-t border-line bg-white px-1 py-3" : ""}`}>
-          {onClose && <button onClick={onClose} className="rounded-lg border border-line-strong px-4 py-2 text-sm font-semibold">Cancel</button>}
-          <button disabled={busy} onClick={save} className="rounded-lg bg-brand px-5 py-2 text-sm font-semibold text-white disabled:opacity-60">{busy ? "Saving…" : v.id ? "Save changes" : "Create test"}</button>
-        </div>
-      </>
-  );
-  if (inline) return <div className="card">{body}</div>;
   return (
-    <div className="fixed inset-0 z-20 flex items-start justify-center overflow-y-auto bg-black/50 p-4">
-      <div role="dialog" aria-modal className="my-6 w-full max-w-3xl rounded-2xl bg-white p-6">
-        <div className="mb-4 flex items-center justify-between"><h2 className="font-display text-xl font-extrabold text-navy">{v.id ? "Edit test" : "New test"}</h2><button onClick={onClose} aria-label="Close" className="text-2xl leading-none text-ink-soft">×</button></div>
-        {body}
+    <Modal title={kinds.includes("quiz") ? "New quiz" : "New test"} onClose={onClose}>
+      <form className="flex flex-col gap-4" onSubmit={create}>
+        <label className={label}>Name<input className="field font-normal" autoFocus required maxLength={120} placeholder={kind === "quiz" ? "e.g. Unit 1 quiz: subject-verb agreement" : "e.g. Simulation 1, January 2027"} value={name} onChange={(e) => setName(e.target.value)} /></label>
+        <fieldset className="flex flex-col gap-2"><legend className="mb-1.5 text-sm font-semibold text-navy">Type</legend>
+          {kinds.map((k) => (
+            <label key={k} className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-sm ${kind === k ? "border-brand bg-brand-tint" : "border-line"}`}>
+              <input type="radio" name="kind" className="mt-0.5 h-4 w-4" checked={kind === k} onChange={() => setKind(k)} /><span><b className="text-navy">{KIND[k]}</b><span className="block text-xs text-ink-soft">{KIND_INFO[k]}</span></span>
+            </label>
+          ))}
+        </fieldset>
+        <p className="text-sm text-ink-soft">It starts as a draft that participants cannot see. Next you add the questions.</p>
+        <ErrorNote text={err} />
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" className="btn-outline" onClick={onClose}>Cancel</button><button className="btn-solid" disabled={busy || !name.trim()}>{busy ? "Creating…" : "Create and add questions"}</button></div>
+      </form>
+    </Modal>
+  );
+}
+
+/** Isi tes: satu bagian per tab, soalnya dalam tabel. */
+export function TestQuestions({ v, onChange }: { v: Draft; onChange: (v: Draft) => void }) {
+  const locked = v.attempts > 0;
+  const [cur, setCur] = useState(() => v.sections.find((s) => s.questionIds.length)?.name ?? (v.kind === "quiz" ? "structure" : v.sections[0].name));
+  const [info, setInfo] = useState<Map<string, QRow>>(new Map());
+  const [dlg, setDlg] = useState<null | "pick" | "random">(null);
+  const [err, setErr] = useState("");
+  const s = v.sections.find((x) => x.name === cur)!;
+  const ids = s.questionIds;
+  const put = (patch: Partial<Sec>) => onChange({ ...v, sections: v.sections.map((x) => (x.name === cur ? { ...x, ...patch } : x)) });
+
+  const missing = ids.filter((id) => !info.has(id)).join(",");
+  useEffect(() => {
+    if (!missing) return;
+    let off = false;
+    api(`/api/admin/questions?ids=${missing}`).then((d: { items: QRow[] }) => { if (!off) { setErr(""); setInfo((m) => { const n = new Map(m); d.items.forEach((q) => n.set(q._id, q)); return n; }); } }).catch((e) => { if (!off) setErr(e.message); });
+    return () => { off = true; };
+  }, [missing]);
+
+  const moveTo = (from: number, to: number) => { const a = [...ids], [x] = a.splice(from, 1); a.splice(Math.max(0, Math.min(ids.length - 1, to)), 0, x); put({ questionIds: a }); };
+  const add = (more: string[]) => put({ questionIds: [...ids, ...more.filter((x) => !ids.includes(x))].slice(0, 200) });
+  const bad = ids.filter((id) => info.has(id) && info.get(id)!.status !== "published").length;
+
+  return (
+    <div className="flex flex-col gap-4">
+      {locked && <p className="rounded-lg bg-accent-tint p-3 text-sm text-accent-dark">Taken {v.attempts} times, so the questions and durations are locked to keep earlier scores valid. To change them, make a new test.</p>}
+      <div role="tablist" aria-label="Section" className="grid grid-cols-3 gap-2">
+        {v.sections.map((x) => (
+          <button key={x.name} role="tab" aria-selected={cur === x.name} onClick={() => setCur(x.name)} className={`rounded-xl border px-3 py-2.5 text-left ${cur === x.name ? "border-brand bg-brand-tint" : "border-line bg-white hover:border-brand"}`}>
+            <b className="block text-sm text-navy">{SECTION[x.name]}</b><span className="text-xs text-ink-soft">{x.questionIds.length ? `${x.questionIds.length} questions · ${Math.round(x.durationSec / 60)} min` : "Empty, not included"}</span>
+          </button>
+        ))}
       </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <label className="flex items-center gap-2 text-sm font-semibold text-navy">Time for this section<input key={cur} type="number" min={1} max={180} disabled={locked} className="field !h-10 w-20 font-normal" defaultValue={Math.round(s.durationSec / 60)} onChange={(e) => { const n = Number(e.target.value); if (n >= 1) put({ durationSec: Math.min(180, Math.round(n)) * 60 }); }} /><span className="font-normal text-ink-soft">minutes</span></label>
+        {!locked && <div className="flex gap-2"><button className="btn-outline" onClick={() => setDlg("random")}>Pick at random</button><button className="btn-solid" onClick={() => setDlg("pick")}>+ Add questions</button></div>}
+      </div>
+      <ErrorNote text={err} />
+      {bad > 0 && !locked && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{bad === 1 ? "1 question is" : `${bad} questions are`} not published anymore. Publish {bad === 1 ? "it" : "them"} in the Question Bank or remove {bad === 1 ? "it" : "them"} here, otherwise this test cannot be saved.</p>}
+      <div className="table-wrap">
+        <table>
+          <thead><tr><th className="w-20">No.</th><th>Question</th><th>Type</th><th>Difficulty</th>{!locked && <th />}</tr></thead>
+          <tbody>
+            {ids.map((id, i) => {
+              const r = info.get(id);
+              return (
+                <tr key={id}>
+                  <td>{locked ? i + 1 : <input key={i} className="field !h-9 w-14 px-2 text-center" inputMode="numeric" aria-label={`Position of question ${i + 1}`} title="Type a new number and press Enter to move it" defaultValue={i + 1} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={(e) => { const n = Number(e.target.value); if (n >= 1 && n !== i + 1) moveTo(i, n - 1); else e.target.value = String(i + 1); }} />}</td>
+                  <td className="sm:max-w-md"><p className="line-clamp-2 text-navy">{r ? r.stem : "Loading…"}</p>{r?.groupTitle && <p className="truncate text-xs text-ink-soft">{r.groupTitle}</p>}{r && <p className="text-xs text-ink-soft sm:hidden">{r.type} · {r.difficulty}</p>}{r && r.status !== "published" && <span className="badge-bad">{r.status}</span>}</td>
+                  <td className="max-sm:!hidden">{r?.type}</td><td className="capitalize max-sm:!hidden">{r?.difficulty}</td>
+                  {!locked && <td><span className="flex gap-3 text-sm font-semibold sm:justify-end"><button className="text-brand disabled:opacity-30" disabled={i === 0} onClick={() => moveTo(i, i - 1)} aria-label={`Move question ${i + 1} up`}>Up</button><button className="text-brand disabled:opacity-30" disabled={i === ids.length - 1} onClick={() => moveTo(i, i + 1)} aria-label={`Move question ${i + 1} down`}>Down</button><button className="text-red-700" onClick={() => put({ questionIds: ids.filter((x) => x !== id) })}>Remove</button></span></td>}
+                </tr>
+              );
+            })}
+            {ids.length === 0 && <tr><td colSpan={5} className="p-8 text-center text-ink-soft">No {SECTION[cur]} questions yet. {locked ? "" : "Click “+ Add questions” to choose them from the Question Bank. A section without questions is left out of the test."}</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      {dlg === "pick" && <PickDialog section={cur} chosen={ids} onClose={() => setDlg(null)} onAdd={(x) => { add(x); setDlg(null); }} />}
+      {dlg === "random" && <RandomDialog section={cur} chosen={ids} onClose={() => setDlg(null)} onAdd={add} />}
     </div>
   );
 }
 
-function SectionBox({ s, locked, onChange }: { s: Sec; locked: boolean; onChange: (s: Sec) => void }) {
-  const [chosen, setChosen] = useState<QRow[]>([]);
-  const [q, setQ] = useState("");
-  const [pool, setPool] = useState<QRow[]>([]);
-  const [auto, setAuto] = useState({ count: 10, type: "", difficulty: "" });
-  const [autoMsg, setAutoMsg] = useState("");
-  const [typeNames, setTypeNames] = useState<string[]>([]);
-  useEffect(() => { api(`/api/admin/question-types`).then((d) => setTypeNames(d.types.filter((t: { section: string; active: boolean }) => t.section === s.name && t.active).map((t: { name: string }) => t.name))).catch(() => {}); }, [s.name]);
-  async function autoFill() {
-    setAutoMsg("");
+const useTypes = (section: string) => (useApi<{ types: { section: string; name: string; active: boolean }[] }>("/api/admin/question-types").data?.types ?? []).filter((t) => t.section === section && t.active).map((t) => t.name);
+
+/** Pilih soal terbit dari bank dalam tabel. Pilihan tetap tersimpan saat pindah halaman atau mengganti filter. */
+function PickDialog({ section, chosen, onClose, onAdd }: { section: string; chosen: string[]; onClose: () => void; onAdd: (ids: string[]) => void }) {
+  const [q, setQ] = useState(""); const [find, setFind] = useState("");
+  const [f, setF] = useState({ type: "", difficulty: "" });
+  const [page, setPage] = useState(1);
+  const [picked, setPicked] = useState<Map<string, QRow>>(new Map());
+  const [whole, setWhole] = useState(true);
+  const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+  const types = useTypes(section);
+  useEffect(() => { const t = setTimeout(() => { setFind(q); setPage(1); }, 300); return () => clearTimeout(t); }, [q]);
+  const sp = new URLSearchParams({ section, status: "published", size: "25", page: String(page) });
+  if (find.trim()) sp.set("q", find.trim());
+  if (f.type) sp.set("type", f.type);
+  if (f.difficulty) sp.set("difficulty", f.difficulty);
+  const { data, loading, error } = useApi<{ items: QRow[]; total: number; pages: number }>(`/api/admin/questions?${sp}`);
+  const rows = data?.items ?? [], free = rows.filter((r) => !chosen.includes(r._id));
+  const toggle = (list: QRow[], on: boolean) => setPicked((m) => { const n = new Map(m); list.forEach((r) => (on ? n.set(r._id, r) : n.delete(r._id))); return n; });
+  const allOn = free.length > 0 && free.every((r) => picked.has(r._id));
+  const grouped = [...picked.values()].some((r) => r.groupId);
+
+  async function add() {
+    setBusy(true); setErr("");
     try {
-      const d = await api("/api/admin/questions/pick", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ section: s.name, count: auto.count, types: auto.type ? [auto.type] : undefined, difficulties: auto.difficulty ? [auto.difficulty] : undefined, excludeIds: s.questionIds }) });
-      if (d.ids.length) onChange({ ...s, questionIds: [...s.questionIds, ...d.ids] });
-      setAutoMsg(d.picked === 0 ? `No published questions match (${d.available} available).` : d.short ? `Added ${d.picked}. Only ${d.picked} fit the criteria (${d.available} matching questions, passage groups kept whole).` : `Added ${d.picked} random questions.`);
-    } catch (e) { setAutoMsg((e as Error).message); }
+      const out: string[] = [], seen = new Set<string>();
+      for (const r of picked.values()) {
+        if (!whole || !r.groupId) { out.push(r._id); continue; }
+        if (seen.has(r.groupId)) continue;
+        seen.add(r.groupId);
+        const d = await api<{ items: QRow[] }>(`/api/admin/questions?groupId=${r.groupId}&section=${section}&status=published&size=200`);
+        out.push(...d.items.map((x) => x._id).sort()); // urutan dibuatnya soal
+      }
+      onAdd([...new Set(out)]);
+    } catch (e) { setErr((e as Error).message); setBusy(false); }
   }
 
-  // Muat detail soal terpilih (urutan mengikuti questionIds).
-  useEffect(() => {
-    if (!s.questionIds.length) return setChosen([]);
-    api(`/api/admin/questions?ids=${s.questionIds.join(",")}`).then((d) => setChosen(d.items)).catch(() => {});
-  }, [s.questionIds]);
-
-  useEffect(() => {
-    if (locked) return;
-    const t = setTimeout(() => api(`/api/admin/questions?section=${s.name}&status=published&q=${encodeURIComponent(q)}`).then((d) => setPool(d.items)).catch(() => {}), 250);
-    return () => clearTimeout(t);
-  }, [q, s.name, locked]);
-
-  const ids = s.questionIds;
-  const move = (i: number, d: number) => { const a = [...ids]; [a[i], a[i + d]] = [a[i + d], a[i]]; onChange({ ...s, questionIds: a }); };
-
   return (
-    <fieldset className="rounded-xl border border-line p-4">
-      <legend className="px-2 font-display font-extrabold text-navy">{SECTION[s.name]} · {ids.length} questions</legend>
-      <label className="flex items-center gap-2 text-sm font-semibold text-navy">Duration (minutes)
-        <input type="number" min={1} max={180} disabled={locked} className="field w-24" value={Math.round(s.durationSec / 60)} onChange={(e) => onChange({ ...s, durationSec: Math.max(1, Number(e.target.value) || DEFAULT_MIN[s.name]) * 60 })} />
-      </label>
-      <ol className="mt-3 flex flex-col gap-1.5">
-        {ids.map((id, i) => {
-          const r = chosen.find((c) => c._id === id);
-          return (
-            <li key={id} className="flex items-center gap-2 rounded-lg bg-canvas px-3 py-1.5 text-sm">
-              <span className="w-6 font-semibold text-ink-soft">{i + 1}</span>
-              <span className="flex-1 truncate">{r ? r.stem : id}</span>
-              {!locked && <>
-                <button disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up" className="px-1 text-xs font-semibold disabled:opacity-30">Up</button>
-                <button disabled={i === ids.length - 1} onClick={() => move(i, 1)} aria-label="Move down" className="px-1 text-xs font-semibold disabled:opacity-30">Down</button>
-                <button onClick={() => onChange({ ...s, questionIds: ids.filter((x) => x !== id) })} aria-label="Remove" className="px-1 text-red-700">×</button>
-              </>}
-            </li>
-          );
-        })}
-        {ids.length === 0 && <li className="text-sm text-ink-soft">No questions yet. Choose from the list below.</li>}
-      </ol>
-      {!locked && (
-        <div className="mt-3 rounded-xl bg-brand-tint/50 p-3">
-          <p className="text-sm font-semibold text-navy">Auto-fill by criteria</p>
-          <div className="mt-2 flex flex-wrap items-end gap-2">
-            <label className="flex flex-col gap-1 text-xs font-semibold text-navy">How many<input type="number" min={1} max={100} className="field !h-10 w-20" value={auto.count} onChange={(e) => setAuto({ ...auto, count: Math.max(1, Number(e.target.value) || 1) })} /></label>
-            <label className="flex flex-col gap-1 text-xs font-semibold text-navy">Type<select className="field !h-10 w-auto" value={auto.type} onChange={(e) => setAuto({ ...auto, type: e.target.value })}><option value="">Any type</option>{typeNames.map((t) => <option key={t} value={t}>{t}</option>)}</select></label>
-            <label className="flex flex-col gap-1 text-xs font-semibold text-navy">Difficulty<select className="field !h-10 w-auto" value={auto.difficulty} onChange={(e) => setAuto({ ...auto, difficulty: e.target.value })}><option value="">Any</option><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option></select></label>
-            <button type="button" className="btn-solid !min-h-[40px]" onClick={autoFill}>Add random questions</button>
+    <Modal title={`Add ${SECTION[section]} questions`} onClose={onClose} wide="full">
+      <div className="flex flex-col gap-4">
+        <div className="grid gap-2 sm:flex">
+          <input className="field sm:max-w-xs" autoFocus placeholder="Search question text" aria-label="Search question text" value={q} onChange={(e) => setQ(e.target.value)} />
+          <select className="field sm:w-auto sm:max-w-[240px]" aria-label="Question type" value={f.type} onChange={(e) => { setF({ ...f, type: e.target.value }); setPage(1); }}><option value="">All types</option>{types.map((t) => <option key={t}>{t}</option>)}</select>
+          <select className="field sm:w-auto" aria-label="Difficulty" value={f.difficulty} onChange={(e) => { setF({ ...f, difficulty: e.target.value }); setPage(1); }}><option value="">All difficulties</option><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option></select>
+        </div>
+        <ErrorNote text={err || error} />
+        {free.length > 0 && <label className="flex items-center gap-2 text-sm font-semibold text-navy"><input type="checkbox" className="h-5 w-5" checked={allOn} onChange={() => toggle(free, !allOn)} />Select all on this page</label>}
+        {loading && !data ? <Loading /> : (
+          <div className="table-wrap sm:max-h-[48vh] sm:overflow-y-auto">
+            <table>
+              <thead className="sm:sticky sm:top-0"><tr><th>Question</th><th>Type</th><th>Difficulty</th></tr></thead>
+              <tbody>
+                {rows.map((r) => { const inTest = chosen.includes(r._id); return (
+                  <tr key={r._id} className={inTest ? "opacity-60" : `cursor-pointer ${picked.has(r._id) ? "!bg-brand-tint/60" : ""}`} onClick={() => !inTest && toggle([r], !picked.has(r._id))}>
+                    <td><span className="flex items-start gap-3"><input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0" aria-label={`Select: ${r.stem.slice(0, 60)}`} disabled={inTest} checked={inTest || picked.has(r._id)} onClick={(e) => e.stopPropagation()} onChange={() => toggle([r], !picked.has(r._id))} /><span className="min-w-0"><span className="line-clamp-2 text-navy">{r.stem}</span>{r.groupTitle && <span className="block text-xs text-ink-soft">{r.groupTitle}</span>}<span className="block text-xs text-ink-soft sm:hidden">{r.type} · {r.difficulty}</span>{inTest && <span className="text-xs text-ink-soft">Already in this test</span>}</span></span></td>
+                    <td className="max-sm:!hidden">{r.type}</td><td className="capitalize max-sm:!hidden">{r.difficulty}</td>
+                  </tr>); })}
+                {data && rows.length === 0 && <tr><td colSpan={3} className="p-6 text-center text-ink-soft">No published questions match. Only published questions can be added.</td></tr>}
+              </tbody>
+            </table>
           </div>
-          {autoMsg && <p role="status" className="mt-2 text-xs text-ink-soft">{autoMsg}</p>}
+        )}
+        {data && data.pages > 1 && <Pager compact page={page} pages={data.pages} total={data.total} size={25} onPage={setPage} />}
+        {grouped && <label className="flex items-start gap-2 rounded-lg bg-brand-tint p-3 text-sm"><input type="checkbox" className="mt-0.5 h-5 w-5" checked={whole} onChange={(e) => setWhole(e.target.checked)} /><span><b className="text-navy">Add every question of the same passage or audio</b><span className="block text-xs text-ink-soft">Keeps a passage and its questions together in the test.</span></span></label>}
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button className="btn-outline" onClick={onClose}>Cancel</button><button className="btn-solid" disabled={busy || !picked.size} onClick={add}>{picked.size ? `Add ${picked.size} selected` : "Add selected"}</button></div>
+      </div>
+    </Modal>
+  );
+}
+
+function RandomDialog({ section, chosen, onClose, onAdd }: { section: string; chosen: string[]; onClose: () => void; onAdd: (ids: string[]) => void }) {
+  const [v, setV] = useState({ count: 10, type: "", difficulty: "" });
+  const [msg, setMsg] = useState(""); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+  const types = useTypes(section);
+  async function go(e: React.FormEvent) {
+    e.preventDefault(); setBusy(true); setErr(""); setMsg("");
+    try {
+      const d = await api("/api/admin/questions/pick", { silent: true, json: { section, count: v.count, types: v.type ? [v.type] : undefined, difficulties: v.difficulty ? [v.difficulty] : undefined, excludeIds: chosen } });
+      if (d.picked === 0) setMsg(d.available ? `No set fits: the ${d.available} matching questions come in larger passage or audio sets. Ask for more questions.` : "No other published questions match.");
+      else { onAdd(d.ids); if (d.short) setMsg(`Added ${d.picked}. No more questions fit (passage and audio sets are kept whole).`); else onClose(); }
+    } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
+  }
+  return (
+    <Modal title={`Pick ${SECTION[section]} questions at random`} onClose={onClose}>
+      <form className="flex flex-col gap-4" onSubmit={go}>
+        <label className={label}>How many<input type="number" min={1} max={100} required className="field w-28 font-normal" value={v.count || ""} onChange={(e) => setV({ ...v, count: Number(e.target.value) })} /></label>
+        <label className={label}>Type<select className="field font-normal" value={v.type} onChange={(e) => setV({ ...v, type: e.target.value })}><option value="">Any type</option>{types.map((t) => <option key={t}>{t}</option>)}</select></label>
+        <label className={label}>Difficulty<select className="field font-normal" value={v.difficulty} onChange={(e) => setV({ ...v, difficulty: e.target.value })}><option value="">Any difficulty</option><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option></select></label>
+        {msg && <p role="status" className="rounded-lg bg-canvas p-3 text-sm">{msg}</p>}
+        <ErrorNote text={err} />
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" className="btn-outline" onClick={onClose}>Close</button><button className="btn-solid" disabled={busy}>Add to test</button></div>
+      </form>
+    </Modal>
+  );
+}
+
+/** Pengaturan tes: identitas, siapa yang bisa membuka, hasil, dan aturan dalam tabel. */
+export function TestSettings({ v, kinds, onChange }: { v: Draft; kinds: string[]; onChange: (v: Draft) => void }) {
+  const locked = v.attempts > 0;
+  const { data: lv } = useApi<{ levels: { id: string; name: string }[] }>("/api/admin/levels");
+  const { data: sc } = useApi<{ profiles: { id: string; name: string; verified: boolean; isDefault: boolean; status: string }[] }>("/api/admin/scoring");
+  const profiles = sc?.profiles ?? [], def = profiles.find((p) => p.isDefault);
+  const set = (p: Partial<Draft>) => onChange({ ...v, ...p });
+  // Dua tanda di basis data (active, testMode) ditampilkan sebagai satu pilihan.
+  const access = v.testMode ? "testing" : v.active ? "open" : "closed";
+  const ACCESS = [["testing", "Testing", "Only admins and QA testers can see and take it."], ["open", "Open to participants", count(v) ? "Participants can take it, following its schedule if it has one." : "Add questions first."], ["closed", "Closed", "Nobody can start it."]] as const;
+  const RULES: { on: boolean; set: (x: boolean) => void; name: string; what: string; off?: boolean }[] = [
+    { on: v.secureMode, set: (x) => set({ secureMode: x }), name: "Secure mode", what: "No going back to earlier questions. Copy, paste, right-click, and the browser Back button are off." },
+    { on: v.screenWatch, set: (x) => set({ screenWatch: x }), name: "Live screen view", what: "Participants on a laptop or PC share their screen; admins see a live thumbnail in Monitoring. Nothing is recorded. Phones are marked “No screen share”." },
+    { on: v.shuffleQuestions, set: (x) => set({ shuffleQuestions: x, shuffleWithinParts: x ? false : v.shuffleWithinParts }), name: "Shuffle all questions", what: "A different order for each participant. Passage and audio sets stay together, but parts (Listening A, B, C) get mixed." },
+    { on: v.shuffleWithinParts, set: (x) => set({ shuffleWithinParts: x, shuffleQuestions: x ? false : v.shuffleQuestions }), name: "Shuffle inside each part", what: "Keeps the official format: Listening A, B, C and Structure, Written Expression stay in order. Parts are read from the question tags." },
+    { on: v.shuffleOptions, set: (x) => set({ shuffleOptions: x }), name: "Shuffle answer options", what: "Good for practice. Leave off for the official format. Cannot be changed after the test has been taken.", off: locked },
+  ];
+  return (
+    <div className="grid items-start gap-5 xl:grid-cols-2">
+      <section className="card flex flex-col gap-4">
+        <h2 className="font-display text-lg font-extrabold text-navy">Basics</h2>
+        <label className={label}>Name<input className="field font-normal" maxLength={120} value={v.name} onChange={(e) => set({ name: e.target.value })} /></label>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className={label}>Type<select disabled={locked} className="field font-normal" value={v.kind} onChange={(e) => set({ kind: e.target.value })}>{[...new Set([...kinds, v.kind])].map((k) => <option key={k} value={k}>{KIND[k]}</option>)}</select><span className={help}>{KIND_INFO[v.kind]}</span></label>
+          <label className={label}>Level<select disabled={locked || v.kind === "placement"} className="field font-normal" value={v.kind === "placement" ? "" : v.levelId} onChange={(e) => set({ levelId: e.target.value })}><option value="">All levels</option>{lv?.levels.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
         </div>
-      )}
-      {!locked && (
-        <div className="mt-3">
-          <input className="field mb-2" placeholder={`Search ${SECTION[s.name]} questions (published)`} value={q} onChange={(e) => setQ(e.target.value)} />
-          <ul className="max-h-48 overflow-y-auto rounded-lg border border-line">
-            {pool.filter((p) => !ids.includes(p._id)).map((p) => (
-              <li key={p._id} className="flex items-center gap-2 border-b border-line px-3 py-1.5 text-sm last:border-0">
-                <span className="flex-1 truncate">{p.stem}</span><span className="text-xs text-ink-soft">{p.type}</span>
-                <button onClick={() => onChange({ ...s, questionIds: [...ids, p._id] })} className="font-semibold text-brand">+ Add</button>
-              </li>
-            ))}
-            {pool.filter((p) => !ids.includes(p._id)).length === 0 && <li className="p-3 text-sm text-ink-soft">No matching published questions.</li>}
-          </ul>
+      </section>
+      <section className="card flex flex-col gap-2">
+        <h2 className="mb-1 font-display text-lg font-extrabold text-navy">Who can take it</h2>
+        {ACCESS.map(([k, n, what]) => (
+          <label key={k} className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-sm ${access === k ? "border-brand bg-brand-tint" : "border-line"}`}>
+            <input type="radio" name="access" className="mt-0.5 h-4 w-4" checked={access === k} disabled={k === "open" && !count(v)} onChange={() => set(k === "open" ? { active: true, testMode: false } : { active: false, testMode: k === "testing" })} /><span><b className="text-navy">{n}</b><span className="block text-xs text-ink-soft">{what}</span></span>
+          </label>
+        ))}
+      </section>
+      <section className="xl:col-span-2">
+        <h2 className="mb-3 font-display text-lg font-extrabold text-navy">Rules</h2>
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>Rule</th><th>What it does</th><th className="w-20">On</th></tr></thead>
+            <tbody>
+              {RULES.map((r) => <tr key={r.name}><td className="font-semibold text-navy sm:whitespace-nowrap">{r.name}</td><td className="text-ink-soft">{r.what}</td><td><input type="checkbox" className="h-5 w-5" aria-label={r.name} disabled={r.off} checked={r.on} onChange={(e) => r.set(e.target.checked)} /></td></tr>)}
+            </tbody>
+          </table>
         </div>
-      )}
-    </fieldset>
+      </section>
+      <section className="card grid gap-4 sm:grid-cols-2 xl:col-span-2 xl:grid-cols-3">
+        <h2 className="font-display text-lg font-extrabold text-navy sm:col-span-2 xl:col-span-3">Results and attempts</h2>
+        <label className={label}>Scoring profile<select className="field font-normal" value={v.scoringProfileId} onChange={(e) => set({ scoringProfileId: e.target.value })}><option value="">Default{def ? ` (${def.name})` : ""}</option>{profiles.filter((p) => (p.status === "active" && !p.isDefault) || p.id === v.scoringProfileId).map((p) => <option key={p.id} value={p.id}>{p.name}{p.verified ? " · verified" : " · provisional"}</option>)}</select><span className={help}>How raw scores become section and total scores.</span></label>
+        <label className={label}>Show results after (minutes)<input type="number" min={0} max={1440} className="field font-normal" value={v.resultDelayMin} onChange={(e) => set({ resultDelayMin: Math.max(0, Math.round(Number(e.target.value)) || 0) })} /><span className={help}>Counted from when each participant starts. 0 = right after submitting. Use 120 so early finishers cannot share answers.</span></label>
+        {v.kind !== "placement" && <label className={label}>Attempts per participant<input type="number" min={0} max={50} className="field font-normal" value={v.maxAttempts} onChange={(e) => set({ maxAttempts: Math.min(50, Math.max(0, Math.round(Number(e.target.value)) || 0)) })} /><span className={help}>0 = unlimited.</span></label>}
+      </section>
+    </div>
   );
 }

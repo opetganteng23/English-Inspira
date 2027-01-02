@@ -10,7 +10,7 @@ import { Loading, ErrorNote } from "@/components/Charts";
 import { askDanger } from "@/components/Feedback";
 import { ImportPanel } from "@/components/ImportPanel";
 import { Editor, PersonnelImport, type I } from "@/components/InstitutionAdmin";
-import { EditAccountDialog, ResetPasswordDialog } from "@/components/AccountDialogs";
+import { ROLE_LABEL, StaffBadge, StaffManageDialog, type StaffList } from "@/components/StaffAccounts";
 import InstHome from "@/app/(inst)/institution/page";
 import InstParticipants from "@/app/(inst)/institution/participants/page";
 import InstSchedule from "@/app/(inst)/institution/schedule/page";
@@ -56,7 +56,7 @@ export default function InstitutionPage({ params }: { params: { id: string } }) 
 
       <InstScope id={inst.id}>
         {tab === "overview" && <InstHome />}
-        {tab === "participants" && <ParticipantsTab id={inst.id} />}
+        {tab === "participants" && <ParticipantsTab id={inst.id} active={inst.status === "active"} onChanged={reload} />}
         {tab === "people" && <PeopleTab inst={inst} />}
         {tab === "personnel" && <section className="card"><h2 className="mb-3 font-display text-lg font-extrabold text-navy">Personnel data (HR import)</h2><PersonnelImport id={inst.id} /></section>}
         {tab === "schedule" && <InstSchedule />}
@@ -68,36 +68,32 @@ export default function InstitutionPage({ params }: { params: { id: string } }) 
   );
 }
 
-function ParticipantsTab({ id }: { id: string }) {
+function ParticipantsTab({ id, active, onChanged }: { id: string; active: boolean; onChanged: () => void }) {
+  const [ver, setVer] = useState(0);
   const [add, setAdd] = useState(false);
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex justify-end"><button className="btn-solid" onClick={() => setAdd(true)}>+ Add or import participants</button></div>
-      <InstParticipants />
-      {add && <Modal title="Add participants" onClose={() => { setAdd(false); window.location.reload(); }} wide><ImportPanel base={`/api/admin/institutions/${id}`} /></Modal>}
+      <div className="flex flex-wrap items-center justify-end gap-2">{!active && <p className="mr-auto text-sm text-ink-soft">This institution is inactive, so participants cannot be added.</p>}<a className="btn-outline" href={`/api/inst/report.xlsx?institution=${id}`}>Export Excel</a>{active && <button className="btn-solid" onClick={() => setAdd(true)}>+ Add participants</button>}</div>
+      <InstParticipants key={ver} />
+      {add && <Modal title="Add participants" onClose={() => { setAdd(false); setVer((n) => n + 1); onChanged(); }} wide><ImportPanel base={`/api/admin/institutions/${id}`} /></Modal>}
     </div>
   );
 }
 
-type U = { id: string; name: string | null; givenName?: string; surname?: string; phone?: string; email: string; role: string; status: string; institutionId: string | null };
-const ROLE: Record<string, string> = { inst_admin: "Institutions", coach: "Coach" };
-
 /** Admin institusi dan coach milik institusi ini: tambah, ubah, reset password, kirim ulang undangan. */
 function PeopleTab({ inst }: { inst: I }) {
-  const { data, loading, error, reload } = useApi<{ users: U[] }>("/api/admin/users");
+  const { data, loading, error, reload } = useApi<StaffList>("/api/admin/users");
   const [v, setV] = useState({ email: "", name: "", role: "inst_admin" });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
-  const [dlg, setDlg] = useState<{ type: "edit" | "reset"; u: U } | null>(null);
+  const [sel, setSel] = useState<string | null>(null);
+  const selected = data?.users.find((u) => u.id === sel);
   const people = (data?.users ?? []).filter((u) => u.institutionId === inst.id && (u.role === "inst_admin" || u.role === "coach"));
   async function add() {
     setBusy(true); setErr(""); setMsg("");
-    try { await api("/api/admin/users", { json: { email: v.email, name: v.name || undefined, role: v.role, institutionId: inst.id } }); setMsg(`Invitation sent to ${v.email}.`); setV({ email: "", name: "", role: v.role }); reload(); }
+    try { const r = await api<{ resent?: boolean }>("/api/admin/users", { json: { email: v.email, name: v.name || undefined, role: v.role, institutionId: inst.id } }); setMsg(r.resent ? `${v.email} was already invited. The invitation was sent again; their existing role did not change.` : `Invitation sent to ${v.email}.`); setV({ email: "", name: "", role: v.role }); reload(); }
     catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
-  }
-  async function resend(id: string) {
-    try { await api(`/api/admin/users/${id}`, { json: { action: "resend_invitation" } }); setMsg("Invitation resent."); } catch (e) { setErr((e as Error).message); }
   }
   return (
     <div className="flex flex-col gap-4">
@@ -106,7 +102,7 @@ function PeopleTab({ inst }: { inst: I }) {
         <div className="grid gap-2 sm:grid-cols-[1fr_1fr_180px_auto]">
           <input className="field" type="email" placeholder="Email" aria-label="Email" value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} />
           <input className="field" placeholder="Name (optional)" aria-label="Name" value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} />
-          <select className="field" aria-label="Role" value={v.role} onChange={(e) => setV({ ...v, role: e.target.value })}><option value="inst_admin">Institutions (leader)</option><option value="coach">Coach</option></select>
+          <select className="field" aria-label="Role" value={v.role} onChange={(e) => setV({ ...v, role: e.target.value })}><option value="inst_admin">Institution admin</option><option value="coach">Coach</option></select>
           <button className="btn-solid" disabled={busy || !/\S+@\S+\.\S+/.test(v.email)} onClick={add}>{busy ? "Saving…" : "Add"}</button>
         </div>
         <p className="text-xs text-ink-soft">They receive an invitation email and sign in with a password or an email code. Set a password with Reset password if needed.</p>
@@ -116,24 +112,20 @@ function PeopleTab({ inst }: { inst: I }) {
       {loading && !data ? <Loading /> : error ? <ErrorNote text={error} /> : (
         <section className="card">
           {people.length ? <div className="table-wrap"><table>
-            <thead><tr><th>Name</th><th>Role</th><th>Status</th><th /></tr></thead>
+            <thead><tr><th>Name</th><th>Role</th><th>Status</th><th>Last sign-in</th><th /></tr></thead>
             <tbody>{people.map((u) => (
               <tr key={u.id}>
                 <td className="font-semibold text-navy">{u.name ?? "(no name yet)"}<br /><span className="text-xs font-normal text-ink-soft">{u.email}</span></td>
-                <td>{ROLE[u.role] ?? u.role}</td>
-                <td><span className={u.status === "active" ? "badge-ok" : u.status === "invited" ? "badge-warn" : "badge-bad"}>{u.status === "active" ? "Active" : u.status === "invited" ? "Awaiting activation" : "Inactive"}</span></td>
-                <td className="whitespace-nowrap text-right">
-                  <button className="mr-3 font-semibold text-brand" onClick={() => setDlg({ type: "edit", u })}>Edit</button>
-                  <button className="mr-3 font-semibold text-brand" onClick={() => setDlg({ type: "reset", u })}>Reset password</button>
-                  {u.status === "invited" && <button className="font-semibold text-brand" onClick={() => resend(u.id)}>Resend invite</button>}
-                </td>
+                <td>{ROLE_LABEL[u.role] ?? u.role}</td>
+                <td><StaffBadge u={u} /></td>
+                <td className="whitespace-nowrap">{u.lastLoginAt ? tgl(u.lastLoginAt) : "Never"}</td>
+                <td className="text-right"><button className="btn-outline !min-h-[40px]" aria-label={`Manage ${u.name ?? u.email}`} onClick={() => { setMsg(""); setSel(u.id); }}>Manage</button></td>
               </tr>
             ))}</tbody>
           </table></div> : <p className="text-sm text-ink-soft">No admins or coaches for this institution yet. Add one above.</p>}
         </section>
       )}
-      {dlg?.type === "edit" && <EditAccountDialog kind="internal" institutions={[{ id: inst.id, name: inst.name }]} account={{ ...dlg.u, name: dlg.u.name, role: dlg.u.role as never, institutionId: dlg.u.institutionId }} onClose={() => setDlg(null)} onDone={(m) => { setDlg(null); setMsg(m); reload(); }} />}
-      {dlg?.type === "reset" && <ResetPasswordDialog kind="internal" account={dlg.u} onClose={() => setDlg(null)} />}
+      {selected && data && <StaffManageDialog u={selected} me={data.me} institutions={[{ id: inst.id, name: inst.name }]} onClose={() => setSel(null)} onChanged={(m) => { if (m) { setMsg(m); setSel(null); } reload(); }} />}
     </div>
   );
 }

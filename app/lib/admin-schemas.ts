@@ -49,13 +49,12 @@ export const testSchema = z.object({
       z.object({
         name: z.enum(SECTIONS),
         durationSec: z.number().int().min(60, { message: "Minimum section duration is 1 minute" }).max(10_800, { message: "Maximum section duration is 180 minutes" }),
-        questionIds: z.array(oid).min(1).max(200),
+        questionIds: z.array(oid).min(1, { message: "Every section needs at least one question" }).max(200, { message: "Maximum 200 questions per section" }),
       })
     )
-    .min(1)
     .max(3)
     .refine((s) => new Set(s.map((x) => x.name)).size === s.length, { message: "Sections must not be duplicated" }),
-});
+}).refine((t) => !t.active || t.sections.length > 0, { message: "Add at least one question before opening this test", path: ["sections"] }); // draf boleh kosong
 
 export const sessionInput = z.object({
   title: z.string().trim().min(1).max(120),
@@ -95,6 +94,7 @@ export const userPatchInput = z.object({
   email: z.email().max(200).optional(),
   phone: z.string().trim().regex(/^$|^[0-9+\-\s]{8,20}$/, "Invalid phone number").optional(),
   status: z.enum(["active", "disabled"]).optional(),
+  reason: z.string().trim().max(300).optional(), // alasan menonaktifkan, dicatat di audit log
   role: z.enum(["coach", "inst_admin", "admin", "academic_admin", "content_editor"]).optional(),
   institutionId: z.string().regex(/^[0-9a-f]{24}$/).nullable().optional(),
 });

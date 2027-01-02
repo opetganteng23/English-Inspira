@@ -5,10 +5,13 @@ import { HttpError } from "./rbac";
 import { audit } from "./audit";
 import { enqueueMail } from "./mailq";
 import { hashPassword } from "./password";
-import { sha256 } from "./participants";
+import { sha256, issueInvitation, issueStaffInvitation } from "./participants";
 import { composeName, splitName } from "./person-name";
 import { eraseUserData } from "./erase";
+import { isCentralStaff } from "./role-home";
 import { User } from "@/models/User";
+import { Invitation } from "@/models/Access";
+import { Institution } from "@/models/Institution";
 import { CoachSlot, Booking } from "@/models/Coaching";
 
 /** Kirim tautan reset password (30 menit, sekali pakai) atas permintaan admin. Berlaku untuk semua peran selama akun tidak dinonaktifkan. */
@@ -34,14 +37,15 @@ export async function setTemporaryPassword(userId: Types.ObjectId | string, acto
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
   const bytes = randomBytes(12);
   const pw = Array.from(bytes, (b) => alphabet[b % alphabet.length]).join("") + "-" + String(randomBytes(1)[0] % 90 + 10);
-  await User.updateOne({ _id: u._id }, { passwordHash: await hashPassword(pw), emailVerifiedAt: u.emailVerifiedAt ?? new Date(), $unset: { resetTokenHash: 1, resetExpiresAt: 1 } });
+  await User.updateOne({ _id: u._id }, { passwordHash: await hashPassword(pw), emailVerifiedAt: u.emailVerifiedAt ?? new Date(), loginFails: 0, $unset: { resetTokenHash: 1, resetExpiresAt: 1, pendingPasswordHash: 1, lockedAt: 1 } }); // sama dengan reset lewat tautan: kunci akun (A-02) ikut dibuka
   await audit(actorId, "user.temp_password", String(u._id)); // password tidak pernah dicatat
   return { email: u.email, password: pw };
 }
 
 type NameInput = { givenName?: string; surname?: string; name?: string; email?: string; phone?: string };
 
-/** Ubah identitas akun (nama, email, telepon). Email harus unik; nama gabungan diturunkan dari given name + surname. */
+/** Ubah identitas akun (nama, email, telepon). Email harus unik; nama gabungan diturunkan dari given name + surname.
+ * Undangan yang belum dipakai terikat pada email lama, jadi bila emailnya diganti undangan baru dikirim ke alamat baru. */
 export async function updateAccountIdentity(userId: Types.ObjectId | string, b: NameInput, actorId: Types.ObjectId | string) {
   await connectDB();
   const u = await User.findById(userId);
@@ -63,9 +67,16 @@ export async function updateAccountIdentity(userId: Types.ObjectId | string, b: 
       set.email = email; unset.emailVerifiedAt = 1; emailChanged = true;
     }
   }
-  if (!Object.keys(set).length && !Object.keys(unset).length) return;
+  if (!Object.keys(set).length && !Object.keys(unset).length) return { reinvited: false };
   await User.updateOne({ _id: u._id }, { ...(Object.keys(set).length ? { $set: set } : {}), ...(Object.keys(unset).length ? { $unset: unset } : {}) });
   await audit(actorId, "user.update_identity", String(u._id), { fields: Object.keys(set), emailChanged });
+  if (!emailChanged || u.status === "disabled" || !(await Invitation.exists({ userId: u._id, status: "pending" }))) return { reinvited: false };
+  const now = { _id: u._id, email: set.email as string, name: (set.name as string | undefined) ?? u.name, role: u.role };
+  const inst = u.institutionId ? await Institution.findById(u.institutionId).select("name").lean() : null;
+  if (inst) await issueInvitation(now, inst, actorId);
+  else if (isCentralStaff(u.role)) await issueStaffInvitation(now, actorId);
+  else return { reinvited: false };
+  return { reinvited: true };
 }
 
 /** Hapus akun internal. Data pribadi dihapus/dianonimkan; riwayat (audit, materi, tes) tetap utuh agar tidak ada referensi yang putus. */

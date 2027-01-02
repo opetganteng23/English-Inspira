@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { zodMessage } from "@/lib/zod-message";
 import { z } from "zod";
 import { connectDB } from "@/lib/db";
-import { requireRole, handleError, HttpError, CONTENT_ROLES } from "@/lib/rbac";
+import { requireRole, handleError, HttpError, CONTENT_ROLES, GROUP_ROLES } from "@/lib/rbac";
 import { Question, QuestionGroup } from "@/models/Question";
+import { groupTitles } from "@/lib/question-admin";
 import { registerQuestionType } from "@/lib/question-types";
 import { recordQuestionVersion } from "@/lib/question-versions";
 import { questionSchema } from "@/lib/admin-schemas";
@@ -14,7 +15,7 @@ const escapeRegex = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export async function GET(req: Request) {
   try {
-    await requireRole(CONTENT_ROLES);
+    const me = await requireRole(CONTENT_ROLES);
     await connectDB();
     const sp = new URL(req.url).searchParams;
     const filter: Record<string, unknown> = {};
@@ -24,22 +25,25 @@ export async function GET(req: Request) {
     // ?ids=a,b,c: ambil soal tertentu (untuk perakit tes), urutan mengikuti ids.
     const ids = (sp.get("ids") ?? "").split(",").filter((x) => /^[0-9a-f]{24}$/.test(x)).slice(0, 200);
     if (sp.has("ids")) {
-      const found = await Question.find({ _id: { $in: ids } }).select("section type stem status").lean();
-      const by = new Map(found.map((x) => [String(x._id), x]));
+      const found = await Question.find({ _id: { $in: ids } }).select("section type stem status difficulty groupId").lean();
+      const titles = await groupTitles(found.map((x) => x.groupId));
+      const by = new Map(found.map((x) => [String(x._id), { ...x, groupTitle: titles.get(String(x.groupId)) }]));
       return NextResponse.json({ items: ids.map((i) => by.get(i)).filter(Boolean) });
     }
+    if (/^[0-9a-f]{24}$/.test(sp.get("groupId") ?? "")) filter.groupId = sp.get("groupId");
     const q = sp.get("q")?.trim();
     if (q) filter.stem = { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" };
     const page = Math.max(1, Number(sp.get("page")) || 1);
-    const size = 20;
+    const size = Math.min(200, Math.max(1, Math.floor(Number(sp.get("size"))) || 20));
     const [items, total] = await Promise.all([
-      Question.find(filter).select("section type stem status difficulty groupId tags explanation updatedAt").sort({ updatedAt: -1 }).skip((page - 1) * size).limit(size).lean(),
+      Question.find(filter).select("section type stem status difficulty groupId tags explanation updatedAt").sort({ updatedAt: -1, _id: -1 }).skip((page - 1) * size).limit(size).lean(),
       Question.countDocuments(filter),
     ]);
     // Validasi kualitas: soal yang perlu dilengkapi (tanpa tag, tanpa pembahasan, Listening tanpa grup audio/passage).
     const gids = Array.from(new Set(items.map((i) => i.groupId).filter(Boolean).map(String)));
     const groups = gids.length ? await QuestionGroup.find({ _id: { $in: gids } }).select("audioId passageHtml").lean() : [];
     const gmap = new Map(groups.map((g) => [String(g._id), g]));
+    const titles = await groupTitles(items.map((i) => i.groupId));
     const withIssues = items.map((i) => {
       const issues: string[] = [];
       if (!i.tags?.length) issues.push("No skill/topic tag");
@@ -47,9 +51,9 @@ export async function GET(req: Request) {
       const g = i.groupId ? gmap.get(String(i.groupId)) : null;
       if (i.section === "listening" && !(g && g.audioId)) issues.push("No audio group");
       if (i.section === "reading" && !(g && g.passageHtml)) issues.push("No passage group");
-      return { ...i, explanation: undefined, issues };
+      return { ...i, explanation: undefined, issues, groupTitle: titles.get(String(i.groupId)) };
     });
-    return NextResponse.json({ items: withIssues, total, page, pages: Math.ceil(total / size) });
+    return NextResponse.json({ items: withIssues, total, page, size, pages: Math.max(1, Math.ceil(total / size)), role: me.role, canGroup: GROUP_ROLES.includes(me.role) });
   } catch (e) {
     return handleError(e);
   }

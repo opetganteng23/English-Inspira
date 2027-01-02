@@ -52,6 +52,7 @@ export function Editor({ init, onClose, onSaved }: { init: Partial<I>; onClose: 
   async function save() {
     if (init.holdPlacementResults && !v.holdPlacementResults && (init.heldResults ?? 0) > 0) { setErr("Results are still held. Use “Release all held results” in the institution's Settings tab, so the impact is shown first."); return; }
     if (init.holdPlacementResults && !v.holdPlacementResults && !(await askConfirm(`Release placement results now? ${init.heldResults ?? 0} held result(s) become visible to participants, institution admins, and coaches, and result emails are sent.`, { confirmLabel: "Release results" }))) return;
+    if (init.id && init.status === "active" && v.status === "inactive" && !(await askConfirm(`Make ${v.name} inactive? No new participants can be added or registered. People who already have an account can still sign in until the contract ends.`, { title: "Make institution inactive", confirmLabel: "Make inactive", danger: true }))) return;
     setBusy(true); setErr("");
     try { await api(init.id ? `/api/admin/institutions/${init.id}` : "/api/admin/institutions", { method: init.id ? "PATCH" : "POST", json: { ...v, seats: Number(v.seats), contractStart: v.contractStart || null, contractEnd: v.contractEnd || null } }); onSaved(); }
     catch (e) { setErr((e as Error).message); setBusy(false); }

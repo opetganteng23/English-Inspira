@@ -24,5 +24,6 @@ export function canStartTest(user: Pick<UserDoc, "role" | "placementAttemptId" |
 
 /** Tes yang boleh dilihat dan dimulai. Peserta biasa: Active dan bukan Test mode. Admin dan QA tester: juga tes Test mode (tahap uji sebelum diaktifkan). */
 export function visibleTestFilter(user: { role: string; qaTester?: boolean | null }): Record<string, unknown> {
-  return user.role === "admin" || user.qaTester ? { $or: [{ active: true }, { testMode: true }] } : { active: true, testMode: { $ne: true } };
+  const filled = { "sections.0": { $exists: true } }; // draf yang belum berisi soal tidak bisa dimulai siapa pun
+  return user.role === "admin" || user.qaTester ? { ...filled, $or: [{ active: true }, { testMode: true }] } : { ...filled, active: true, testMode: { $ne: true } };
 }

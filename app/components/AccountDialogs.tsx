@@ -13,9 +13,9 @@ const base = (kind: Kind, id: string) => (kind === "internal" ? `/api/admin/user
 
 /** Ubah nama, email, dan telepon. Email baru harus unik; pengguna perlu masuk dengan kode OTP ke email itu. */
 const ROLE_OPTS: [string, string][] = [["admin", "Admin"], ["academic_admin", "Academic admin"], ["content_editor", "Question editor"], ["inst_admin", "Institution admin"], ["coach", "Coach"]];
-const CENTRAL = ["admin", "academic_admin", "content_editor"];
+export const CENTRAL = ["admin", "academic_admin", "content_editor"];
 
-export function EditAccountDialog({ kind, account, onClose, onDone, institutions = [] }: { kind: Kind; account: Account & { institutionId?: string | null }; onClose: () => void; onDone: (m: string) => void; institutions?: { id: string; name: string }[] }) {
+export function EditAccountDialog({ kind, account, onClose, onDone, institutions = [], self = false }: { self?: boolean; kind: Kind; account: Account & { institutionId?: string | null }; onClose: () => void; onDone: (m: string) => void; institutions?: { id: string; name: string }[] }) {
   const [v, setV] = useState({ givenName: account.givenName ?? "", surname: account.surname ?? "", email: account.email, phone: account.phone ?? "", role: account.role ?? "", institutionId: account.institutionId ?? "" });
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   async function save() {
@@ -24,9 +24,8 @@ export function EditAccountDialog({ kind, account, onClose, onDone, institutions
     if (roleChanged && !(await askConfirm(`Change ${account.email} to ${ROLE_OPTS.find((r) => r[0] === v.role)?.[1] ?? v.role}? Their access changes right away; they should sign out and sign in again.`, { confirmLabel: "Change role" }))) { setBusy(false); return; }
     const body = { givenName: v.givenName, surname: v.surname, email: v.email, phone: v.phone, ...(roleChanged ? { role: v.role, institutionId: CENTRAL.includes(v.role) ? null : v.institutionId || null } : {}) };
     try {
-      if (kind === "internal") await api(base(kind, account.id), { method: "PATCH", json: body });
-      else await api(base(kind, account.id), { json: { action: "update_profile", ...body } });
-      onDone(`Saved ${v.givenName} ${v.surname}.`.replace(/\s+\./, "."));
+      const r = await api<{ reinvited?: boolean }>(base(kind, account.id), kind === "internal" ? { method: "PATCH", json: body } : { json: { action: "update_profile", ...body } });
+      onDone(`Saved ${v.givenName} ${v.surname}.`.replace(/\s+\./, ".") + (r.reinvited ? ` A new invitation was sent to ${v.email.trim()}.` : ""));
     } catch (e) { setErr((e as Error).message); setBusy(false); }
   }
   return (
@@ -37,16 +36,16 @@ export function EditAccountDialog({ kind, account, onClose, onDone, institutions
           <label className={label}>Surname<input className="field font-normal" autoComplete="off" maxLength={60} value={v.surname} onChange={(e) => setV({ ...v, surname: e.target.value })} /></label>
         </div>
         <label className={label}>Email<input className="field font-normal" type="email" autoComplete="off" value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} />
-          {v.email.trim().toLowerCase() !== account.email && <span className="text-xs font-normal text-accent-dark">Changing the email means the person must sign in with a code sent to the new address.</span>}</label>
+          {v.email.trim().toLowerCase() !== account.email.toLowerCase() && <span className="text-xs font-normal text-accent-dark">They sign in with the new address from now on. If they have not used their invitation yet, a new one is sent there.</span>}</label>
         <label className={label}>Phone (optional)<input className="field font-normal" inputMode="tel" autoComplete="off" value={v.phone} onChange={(e) => setV({ ...v, phone: e.target.value })} /></label>
-        {kind === "internal" && (
+        {kind === "internal" && !self && (
           <div className="grid gap-4 sm:grid-cols-2">
             <label className={label}>Role<select className="field font-normal" value={v.role} onChange={(e) => setV({ ...v, role: e.target.value })}>{ROLE_OPTS.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
             {!CENTRAL.includes(v.role) && <label className={label}>Institution<select className="field font-normal" value={v.institutionId} onChange={(e) => setV({ ...v, institutionId: e.target.value })}><option value="">Choose…</option>{institutions.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select></label>}
           </div>
         )}
         <ErrorNote text={err} />
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button className="btn-outline" onClick={onClose}>Cancel</button><button className="btn-solid" disabled={busy || !v.givenName.trim() || !v.email.trim()} onClick={save}>{busy ? "Saving…" : "Save"}</button></div>
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button className="btn-outline" onClick={onClose}>Cancel</button><button className="btn-solid" disabled={busy || !v.givenName.trim() || !v.email.trim() || (kind === "internal" && !CENTRAL.includes(v.role) && !v.institutionId)} onClick={save}>{busy ? "Saving…" : "Save"}</button></div>
       </div>
     </Modal>
   );
@@ -77,7 +76,7 @@ export function ResetPasswordDialog({ kind, account, onClose }: { kind: Kind; ac
             </button>
             <button className="card !p-4 text-left hover:border-brand" disabled={busy} onClick={() => run("temp_password")}>
               <b className="text-navy">Generate a temporary password</b>
-              <span className="mt-1 block text-sm text-ink-soft">Use this if email does not arrive. It is shown once. The old password stops working immediately. Share it privately.</span>
+              <span className="mt-1 block text-sm text-ink-soft">Use this if email does not arrive. It is shown once. The old password stops working immediately, and a locked account is unlocked. Share it privately.</span>
             </button>
           </>
         )}
@@ -89,7 +88,7 @@ export function ResetPasswordDialog({ kind, account, onClose }: { kind: Kind; ac
             <div className="mt-3 flex flex-wrap gap-2">
               <button className="btn-outline" onClick={async () => { try { await navigator.clipboard.writeText(result.password); setCopied(true); } catch { /* clipboard tidak tersedia */ } }}>{copied ? "Copied" : "Copy"}</button>
             </div>
-            <p className="mt-3 text-xs text-accent-dark">Ask them to change it right after signing in (Profile, then Password), or to use “Forgot password”.</p>
+            <p className="mt-3 text-xs text-accent-dark">Ask them to change it right after signing in ({kind === "internal" ? "“Change password” at the bottom of the menu" : "Profil, then Kata sandi"}).</p>
           </div>
         )}
         <div className="flex justify-end"><button className="btn-outline" onClick={onClose}>{result ? "Done" : "Cancel"}</button></div>

@@ -15,6 +15,7 @@ export async function GET(req: Request) {
     const q = sp.get("q")?.trim();
     const size = 50, page = Math.max(1, Math.floor(Number(sp.get("page")) || 1));
     const extra: Record<string, unknown> = q ? { $or: [{ name: new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i") }, { email: new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i") }] } : {};
+    if (["active", "invited", "disabled"].includes(sp.get("status") ?? "")) extra.status = sp.get("status");
     if (sp.get("branch")) extra.branch = sp.get("branch");
     const br = sp.get("age") ? birthRange(sp.get("age")!) : null;
     if (br) extra.birthDate = br;

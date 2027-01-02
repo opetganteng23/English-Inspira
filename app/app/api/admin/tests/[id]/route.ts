@@ -10,6 +10,7 @@ import { testSchema } from "@/lib/admin-schemas";
 import { validateTestQuestions } from "@/lib/test-validate";
 import { Test, Attempt } from "@/models/Test";
 import { TestSeat, TestSession } from "@/models/Schedule";
+import { Course, Unit } from "@/models/Course";
 import { AuditLog } from "@/models/AuditLog";
 
 async function find(id: string) {
@@ -25,7 +26,8 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
     await requireRole(ACADEMIC_ROLES);
     const t = await find(params.id);
     const attempts = await realAttemptCount(t._id);
-    return NextResponse.json({ ...t.toObject(), attempts });
+    const [unit, course] = await Promise.all([Unit.findOne({ quizTestId: t._id }).select("title").lean(), Course.findOne({ sectionTestId: t._id }).select("title").lean()]);
+    return NextResponse.json({ ...t.toObject(), attempts, usedIn: unit?.title ?? course?.title ?? null });
   } catch (e) {
     return handleError(e);
   }
